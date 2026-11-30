@@ -17,7 +17,7 @@ choice /c YN /m "Da dong cua so train V2 chua"
 if errorlevel 2 (echo Dong cua so train roi chay lai file nay. & pause & exit /b 1)
 "%VPY%" pc\train_v2_run.py send --old-session-dead || goto :fail
 echo.
-echo Chep TAT CA file v2_* va partial_v2_* trong %REPO%\pc_runs\upload ve may ca nhan, keo vao MyDrive/Sym/upload/,
+echo Chep TAT CA file v2*, partial_v2* trong %REPO%\pc_runs\upload ve may ca nhan, keo vao MyDrive/Sym/upload/,
 echo roi chay notebook Train_V2_Colab (cell I2 roi cell V). Chi xoa zip o day sau khi cell I2 bao DA NHAP.
 explorer "%REPO%\pc_runs\upload"
 pause

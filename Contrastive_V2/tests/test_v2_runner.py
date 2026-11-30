@@ -101,11 +101,19 @@ def test_manifest_command_writes_locked_bytes(tmp_path):
     texts = {k: json.dumps(D.make_manifest_v2(splits / f"fold{k}.json", root, tmp_path / "ActionUnit_Labels"), indent=2)
              for k in (1, 2, 3)}
     import hashlib
-    lock = dict(TOY, manifests=want, manifests_v2={k: hashlib.sha256(t.encode()).hexdigest() for k, t in texts.items()})
+    from refit import run as R1
+    from refit_v2 import run as RV
+    refit = R1.write_manifests(splits, root, tmp_path / "probe")                 # dòng (b) cũng sinh và kiểm khoá
+    refit_v2 = {k: hashlib.sha256(json.dumps(RV.make_refit_manifest_v2(
+        tmp_path / "probe" / "manifests" / f"fold{k}.json", root, tmp_path / "ActionUnit_Labels"), indent=2).encode()).hexdigest()
+        for k in (1, 2, 3)}
+    lock = dict(TOY, manifests=want, manifests_v2={k: hashlib.sha256(t.encode()).hexdigest() for k, t in texts.items()},
+                refit_manifests=refit, refit_manifests_v2=refit_v2)
     with redirect_stdout(io.StringIO()):
         out = V.manifest(root, tmp_path / "ActionUnit_Labels", lock)
     assert all(PC.sha256(out / f"fold{k}.json") == lock["manifests_v2"][k] for k in (1, 2, 3))
     assert b"\r\n" not in (out / "fold1.json").read_bytes()
+    assert all((root / "refit_v2" / sub / f"fold{k}.json").exists() for sub in ("manifests", "manifests_v2") for k in (1, 2, 3))
     with pytest.raises(SystemExit, match="khác khoá"), redirect_stdout(io.StringIO()):
         V.manifest(root, tmp_path / "ActionUnit_Labels", dict(lock, manifests_v2={**lock["manifests_v2"], 2: "0" * 64}))
 

@@ -33,6 +33,13 @@ LOCK_V2 = dict(
                   2: "32f694224150539907d3d03c0d34510cc3369954315036c16b26ba969015d039",
                   3: "530bd17bb1c824c3a74dfc965fc83bac818df3e6b319c5a54b6ef4f3a6b7976d"},
     source="e135f677a49fac70f8a2ba051ee89a28c9102d67ef37105f34bdb212237c470e",
+    # dòng (b): manifest gộp fit + val (refit.run.derive, như refit V1) và manifest V2 của nó, tái tạo ở local 1/12
+    refit_manifests={1: "c9bf77b575788c1c48342cabcb935772be8487d8c0b16c611ff55a754870f08e",
+                     2: "d0a85ab95ca626a0440252b824dcb8f67a3dbc64d7f7b63d53a1931d44327537",
+                     3: "07fec4fe624e2ad07e14e3b0d191d6e645f9f8423ac4c9b869f88a73f4d3a633"},
+    refit_manifests_v2={1: "0dcd523fa1834e67aabfede5fdb6d2f6ba6f909d32d555f4c77b704e8ee64a4c",
+                        2: "a73dea4c716788d0e4ebbabdd99e59ddb78327659b7b957dd246cbc0a1a755f0",
+                        3: "132bdea9a4eb3d9a64f4ed6a8cf03e28e51bb1b589ec95662d8f24de44efa657"},
 )
 
 

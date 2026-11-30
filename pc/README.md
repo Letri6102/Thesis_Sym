@@ -149,7 +149,7 @@ Runner: `pc/train_v2_run.py`, khoá ở `Contrastive_V2/v2lock/`. Runner tự d�
 - **Máy 5090:** nháy đúp `pc\windows\train_v2.bat`. File này:
   1. sinh `DISFA\splits_v2_v2` từ nhãn gốc của thư mục Khang (chỉ đọc) và kiểm trùng khoá từng byte;
   2. nhận bàn giao V1 và V2 trong `D:\LVTS_TriLe\nhan`;
-  3. lần đầu chạy thử 1 epoch `base2` + `sacon` (gửi Claude kết quả), các lần sau train 45 run (5 variant × 3 fold × 3 seed).
+  3. lần đầu chạy thử 1 epoch `base2` + `sacon` (gửi Claude kết quả), các lần sau train 45 run (5 variant × 3 fold × 3 seed), rồi refit `base2` + `sacon` (18 run ngắn, zip `v2refit_*`).
 - **Bàn giao cho Colab:** đóng cửa sổ train, chạy `pc\windows\ban_giao_v2.bat`; chép `v2_*` và `partial_v2_*` trong `pc_runs\upload` lên `MyDrive/Sym/upload/`, chạy cell I2.
 - **Xem tiến độ:** `pc\windows\theo_doi_v2.bat`.
 - **Colab:** `notebooks/Train_V2_Colab.ipynb` (Setup → I2 → V → M2); cell V có `SMOKE = True` để chạy thử.

@@ -903,7 +903,7 @@ drive.flush_and_unmount()
 
 Có sẵn dạng notebook: [notebooks/Train_V2_Colab.ipynb](notebooks/Train_V2_Colab.ipynb) (Setup → I2 → V → M2). Code ở `Contrastive_V2/`, runner ở `pc/train_v2_run.py` (dùng chung phần bàn giao với runner V1).
 - **Chỉ train sau khi đủ 18 run V1:** runner tự dừng nếu `MyDrive/Sym/runs_aug1` chưa đủ (bản tóm tắt của máy kia tính là xong).
-- Cell V sinh `splits_v2_v2` từ `splits_v2` + nhãn gốc `DISFA/ActionUnit_Labels`, kiểm trùng khoá V2 từng byte; rồi `SMOKE = True` để chạy thử 1 epoch `base2` + `sacon`, hoặc train cả 45 run (5 variant × 3 fold × 3 seed). Run ở `MyDrive/Sym/runs_v2/`.
+- Cell V sinh `splits_v2_v2` (và manifest refit `refit_v2/` cho dòng (b)) từ `splits_v2` + nhãn gốc `DISFA/ActionUnit_Labels`, kiểm trùng khoá V2 từng byte; rồi `SMOKE = True` để chạy thử 1 epoch `base2` + `sacon`, hoặc train cả 45 run (5 variant × 3 fold × 3 seed). Run ở `MyDrive/Sym/runs_v2/`; `REFIT = True` thì refit `base2` + `sacon` (18 run ngắn, dừng ở epoch E của run (a), model `last.pt`) vào `MyDrive/Sym/runs_refit_v2/`.
 - Quy tắc như V1: run dở resume được ở máy nào cùng khoá; mọi variant cùng fold/seed phải cùng hash khởi tạo; bản nhận chỉ thay bản đang có khi nối tiếp.
 - Zip V2 (`v2_*`, `partial_v2_*`, `v2stubs_*`) dùng chung thư mục `upload/` và `handoff/` với V1; cell I bỏ qua zip V2, cell I2 bỏ qua zip V1.
 - Evaluate và Tầng 2: dùng nguyên cell L với `--runs runs_v2` và các variant V2 (sẽ viết cùng cell mở test).
@@ -933,6 +933,7 @@ runner = [sys.executable, '-u', REPO / 'pc' / 'train_v2_run.py']
 run_logged(runner + ['manifest', '--data', DATA, '--labels', LABELS], 'v2_manifest')
 shutil.copytree(DATA / 'splits_v2_v2', SYM / 'splits_v2_v2', dirs_exist_ok=True)   # bản lưu trên Drive để tra
 SMOKE = False                    # True: chỉ chạy thử 1 epoch base2 + sacon (fold 2, seed 0), không train
+REFIT = True                     # xong (a) thì refit (dòng b) base2 + sacon của những run (a) đã xong
 SEEDS, FOLDS = [0, 1, 2], [1, 2, 3]
 OLD_SESSION_DEAD = False         # chỉ đặt True khi chắc chắn phiên Colab trước đã tắt hẳn
 RECLAIM = False                  # chỉ đặt True khi lấy lại run đã bàn giao mà máy 5090 CHƯA train tiếp
@@ -942,6 +943,8 @@ else:
     args = ['--data', DATA, '--out', SYM, '--seeds', *SEEDS, '--folds', *FOLDS, '--no-pack']
     args += ['--old-session-dead'] * OLD_SESSION_DEAD + ['--reclaim'] * RECLAIM
     run_logged(runner + ['train', *args], 'v2_train')         # tự dừng nếu runs_aug1 chưa đủ 18 run V1
+    if REFIT:
+        run_logged(runner + ['refit', *args], 'v2_refit')
 run_logged(runner + ['progress', '--out', SYM], 'v2_progress')
 ```
 

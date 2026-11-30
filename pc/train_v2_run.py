@@ -5,11 +5,12 @@ bàn giao, quy tắc cặp, ghi máy train); riêng phần khoá, manifest V2, l
   <py> pc/train_v2_run.py check    --data <DATA>
   <py> pc/train_v2_run.py smoke    --data <DATA>                    # 1 epoch base2 + sacon, fold 2 seed 0
   <py> pc/train_v2_run.py train    --data <DATA> --seeds 0 1 2      # chạy lại là tiếp tục
+  <py> pc/train_v2_run.py refit    --data <DATA> --seeds 0 1 2      # dòng (b) của base2 và sacon
   <py> pc/train_v2_run.py progress [--watch 60] | status
   <py> pc/train_v2_run.py send | receive                            # bàn giao giữa Colab và máy 5090, như V1
 
-Run nằm ở <out>/runs_v2/<variant>/fold<k>/seed<s>/ (out mặc định pc_runs; Colab: MyDrive/Sym). Zip: v2_*, partial_v2_*,
-v2stubs_*; runner V1 bỏ qua các zip này và ngược lại, nên hai bộ dùng chung được một thư mục nhận.
+Run nằm ở <out>/runs_v2/<variant>/fold<k>/seed<s>/, refit ở <out>/runs_refit_v2/ (out mặc định pc_runs; Colab: MyDrive/Sym).
+Zip: v2_*, v2refit_*, partial_v2_*, partial_v2refit_*, v2stubs_*; runner V1 bỏ qua các zip này và ngược lại, nên hai bộ dùng chung được một thư mục nhận.
 Chỉ train V2 sau khi đủ 18 run V1 (CLAUDE.md §6). Không evaluate, không đụng test.
 """
 import argparse
@@ -32,13 +33,19 @@ from stage2_decoder.contrast_ci import source_digest  # noqa: E402
 from v2lock import LOCK_V2, VARIANTS_V2, config_problems_v2, jobs_v2, run_problems_v2  # noqa: E402
 
 KIND, RUNS = "v2", "runs_v2"
-ZIP_RE_V2 = re.compile(r"(partial_)?(v2)_(" + "|".join(sorted(VARIANTS_V2, key=len, reverse=True))
+KIND_REFIT, RUNS_REFIT = "v2refit", "runs_refit_v2"
+ZIP_RE_V2 = re.compile(r"(partial_)?(v2refit|v2)_(" + "|".join(sorted(VARIANTS_V2, key=len, reverse=True))
                        + r")_fold([123])_seed([012])")
 say = PC.say
 
 
-def log_name(v, k, s):
-    return f"v2_{v}_fold{k}_seed{s}"
+def log_name(v, k, s, kind=KIND):
+    return f"{kind}_{v}_fold{k}_seed{s}"
+
+
+def _refit():
+    from refit_v2 import run as RV
+    return RV
 
 
 def siblings(v):
@@ -47,22 +54,40 @@ def siblings(v):
 
 def make_check(out, lock):
     def check(item, kind, v, k, s, cfg):
-        bad = config_problems_v2(cfg, v, k, s, lock)
+        if kind == KIND_REFIT:
+            RV = _refit()
+            if v not in RV.VARIANTS:
+                return "rejected", f"{v} không có dòng (b)"
+            bad = config_problems_v2(cfg, v, k, s, RV.refit_lock(lock, k))
+        else:
+            bad = config_problems_v2(cfg, v, k, s, lock)
         if bad:
             return "rejected", f"lệch khoá: {bad}"
         stub = (item / PC.STUB_FILE).exists()
         if not stub and not (item / "last.pt").exists():
             return "rejected", "thiếu last.pt"
-        if PC.is_done(item, lock["common"]["epochs"]) and not stub:
+        if kind == KIND and PC.is_done(item, lock["common"]["epochs"]) and not stub:
             bad = run_problems_v2(item, v, k, s, lock)
             if bad:
                 return "rejected", f"chưa đủ: {bad}"
+        if kind == KIND_REFIT and (item / "refit.json").exists():
+            run_a = run_dir(out, v, k, s)
+            if RV.a_problems(run_a, v, k, s, lock):
+                return "wait", "chưa có run (a) tương ứng ở đây"
+            if json.loads((item / "refit.json").read_text(encoding="utf-8"))["E"] != RV.R1.selected_epoch(run_a):
+                return "rejected", "E khác epoch run (a) chọn"
         return None
     return check
 
 
-PROTO_V2 = dict(kinds={KIND: RUNS}, jobs=jobs_v2, zip_re=ZIP_RE_V2, stub_prefix="v2stubs_", siblings=siblings,
-                done=lambda kind, rd, epochs: PC.is_done(rd, epochs), log_name=lambda kind, v, k, s: log_name(v, k, s),
+def _done(kind, rd, epochs):
+    if kind == KIND:
+        return PC.is_done(rd, epochs)
+    return (Path(rd) / "refit.json").exists() and ((Path(rd) / PC.STUB_FILE).exists() or (Path(rd) / "last.pt").exists())
+
+
+PROTO_V2 = dict(kinds={KIND: RUNS, KIND_REFIT: RUNS_REFIT}, jobs=jobs_v2, zip_re=ZIP_RE_V2, stub_prefix="v2stubs_",
+                siblings=siblings, done=_done, log_name=lambda kind, v, k, s: log_name(v, k, s, kind),
                 make_check=make_check)
 
 
@@ -90,6 +115,8 @@ def manifest(data, labels, lock=LOCK_V2):
             raise SystemExit(f"Manifest V2 fold{k} khác khoá: ActionUnit_Labels ở {labels} khác bản đã dùng để khoá")
         os.replace(tmp, target)
         say(f"  splits_v2_v2/fold{k}.json: trùng khoá")
+    _refit().write_manifests_v2(data / "splits_v2", data, labels, data / "refit_v2", lock)
+    say("  refit_v2/manifests + manifests_v2 (dòng b): trùng khoá")
     return out
 
 
@@ -245,6 +272,62 @@ def train(data, seeds, folds=(1, 2, 3), out=PC.OUT, lock=LOCK_V2, old_session_de
     return skipped
 
 
+# ---------------------------------------------------------------- refit (dòng b)
+def refit_sibling_problem(out, v, k, s, here):
+    for other in _refit().VARIANTS:
+        rd = Path(out) / RUNS_REFIT / other / f"fold{k}" / f"seed{s}"
+        pi = PC.run_init(rd) if other != v and (rd / "config.json").exists() else None
+        if pi:
+            mine = here(s)
+            return None if pi == mine else f"{other} refit cùng fold/seed khởi tạo {pi[:12]}…, máy này cho {mine[:12]}…"
+    return None
+
+
+def refit(data, seeds, folds=(1, 2, 3), out=PC.OUT, lock=LOCK_V2, old_session_dead=False, run=PC.launch,
+          pack_zip=True, reclaim=False, here=None, machine=None):
+    """Refit base2 và sacon trên đủ 18 subject, dừng ở epoch E của run (a); model là last.pt (refit_v2/run.py)."""
+    RV, out = _refit(), Path(out)
+    here = here or PC.init_here
+    todo, skipped = RV.jobs(out / RUNS, out / RUNS_REFIT, data, seeds, folds, lock)
+    for x in skipped:
+        say(f"  bỏ qua {x}")
+    names = [f"{j['variant']}/f{j['fold']}/s{j['seed']} E={j['E']}" for j in todo]     # Python 3.10: không lồng cùng nháy
+    say(f"Refit V2: {len(todo)} run ({', '.join(names) or 'không có'})")
+    left = []
+    for i, j in enumerate(todo, 1):
+        v, k, s, rd = j["variant"], j["fold"], j["seed"], Path(j["out"])
+        name = log_name(v, k, s, KIND_REFIT)
+        say(f"\n[{i}/{len(todo)}] {name} | dừng sau epoch {j['E']}")
+        if PC._handed(rd, name, reclaim, left):
+            continue
+        PC._busy(out, name, old_session_dead)
+        if (rd / "config.json").exists() and not (rd / "last.pt").exists():
+            if (rd / "history.json").exists():
+                raise SystemExit(f"{name} có history nhưng không có last.pt: gửi Claude xem, đừng xoá")
+            dest = out / "failed_runs" / f"{name}_{time.strftime('%Y%m%d_%H%M%S')}"
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(rd), str(dest))
+            say(f"  lần trước bị ngắt trong epoch 1 → cất sang {dest}")
+        if not (rd / "last.pt").exists():
+            bad = refit_sibling_problem(out, v, k, s, here)
+            if bad:
+                say(f"  bỏ qua {name}: {bad}. Run này phải được tạo trên máy có cùng khởi tạo")
+                left.append(name)
+                continue
+        before = PC.n_epochs(rd)
+        try:
+            run(RV.one_cmd(j, data, lock=lock), out / "logs" / f"{time.strftime('%Y%m%d_%H%M%S')}_{name}.log")
+        finally:
+            PC.record_machine(rd, machine, before)
+        RV.finish(j, lock)
+        PC.write_init(rd)
+        say(f"  xong → {PC.pack(rd, v, k, s, out, prefix=KIND_REFIT)}" if pack_zip else "  xong")
+    if left:
+        say(f"\nĐể lại {len(left)} run: {', '.join(left)}")
+    say("\nXONG refit V2.")
+    return left
+
+
 # ---------------------------------------------------------------- smoke
 def smoke(data, out=PC.OUT, lock=LOCK_V2, keep=False, run=PC.launch, here=None):
     """1 epoch base2 + sacon (fold 2, seed 0): khoá đúng, hai variant cùng khởi tạo, sacon có alpha > 0. In thời gian."""
@@ -313,7 +396,9 @@ def status(out=PC.OUT, lock=LOCK_V2):
     for v, k, s in jobs_v2():
         rd = run_dir(out, v, k, s)
         st = "xong" if PC.is_done(rd, lock["common"]["epochs"]) else (f"{PC.n_epochs(rd)} epoch" if rd.exists() else "-")
-        say(f"{v:>13}/fold{k}/seed{s}: {st}")
+        rf = Path(out) / RUNS_REFIT / v / f"fold{k}" / f"seed{s}"
+        extra = " | refit xong" if _done(KIND_REFIT, rf, 0) else (f" | refit {PC.n_epochs(rf)} epoch" if rf.exists() else "")
+        say(f"{v:>13}/fold{k}/seed{s}: {st}{extra}")
 
 
 # ---------------------------------------------------------------- CLI
@@ -326,16 +411,18 @@ def main(argv=None):
     mf = sub.add_parser("manifest")
     mf.add_argument("--data", required=True)
     mf.add_argument("--labels", required=True, help="thư mục ActionUnit_Labels gốc (chỉ đọc)")
-    for name in ("check", "smoke", "train"):
+    for name in ("check", "smoke", "train", "refit"):
         sub.add_parser(name).add_argument("--data", required=True)
     sub.choices["smoke"].add_argument("--keep", action="store_true")
+    for name in ("train", "refit"):
+        tr = sub.choices[name]
+        tr.add_argument("--seeds", type=int, nargs="+", required=True, choices=(0, 1, 2))
+        tr.add_argument("--folds", type=int, nargs="+", default=[1, 2, 3], choices=(1, 2, 3))
+        tr.add_argument("--old-session-dead", action="store_true")
+        tr.add_argument("--no-pack", action="store_true")
+        tr.add_argument("--reclaim", action="store_true")
     tr = sub.choices["train"]
-    tr.add_argument("--seeds", type=int, nargs="+", required=True, choices=(0, 1, 2))
-    tr.add_argument("--folds", type=int, nargs="+", default=[1, 2, 3], choices=(1, 2, 3))
     tr.add_argument("--variants", nargs="+", choices=list(VARIANTS_V2))
-    tr.add_argument("--old-session-dead", action="store_true")
-    tr.add_argument("--no-pack", action="store_true")
-    tr.add_argument("--reclaim", action="store_true")
     tr.add_argument("--before-v1", action="store_true", help="train V2 khi chưa đủ 18 run V1 (chỉ khi chủ dự án cho phép)")
     w = sub.add_parser("progress")
     w.add_argument("--watch", type=int, default=0)
@@ -364,6 +451,10 @@ def main(argv=None):
         train(a.data, a.seeds, a.folds, out=out, old_session_dead=a.old_session_dead, pack_zip=not a.no_pack,
               reclaim=a.reclaim, machine=(got.get("gpu") or {}).get("name"), variants=a.variants,
               before_v1=a.before_v1)
+    elif a.cmd == "refit":
+        got = check(a.data, out=out)
+        refit(a.data, a.seeds, a.folds, out=out, old_session_dead=a.old_session_dead, pack_zip=not a.no_pack,
+              reclaim=a.reclaim, machine=(got.get("gpu") or {}).get("name"))
     elif a.cmd == "progress":
         while True:
             progress(out)

@@ -34,9 +34,11 @@ exit /b 0
 echo === 4/4 Train V2 seed %SEEDS%. Bi ngat thi chay lai file nay: run do se resume.
 echo Ngat UltraViewer khong sao, nhung KHONG dong cua so nay va KHONG sign out may.
 "%VPY%" pc\train_v2_run.py train --data "%DATA%" --seeds %SEEDS% || goto :fail
+echo === Refit V2 (dong b): base2 + sacon train lai tren du 18 subject, dung o epoch E cua run (a)
+"%VPY%" pc\train_v2_run.py refit --data "%DATA%" --seeds %SEEDS% || goto :fail
 "%VPY%" pc\train_v2_run.py status
 echo.
-echo XONG. Zip ket qua: %REPO%\pc_runs\upload (v2_*). Chep ve may ca nhan, keo vao MyDrive/Sym/upload/, chay cell I2.
+echo XONG. Zip ket qua: %REPO%\pc_runs\upload (v2_*, v2refit_*). Chep ve may ca nhan, keo vao MyDrive/Sym/upload/, chay cell I2.
 echo Muon chuyen sang Colab giua chung: dong cua so nay roi chay pc\windows\ban_giao_v2.bat.
 pause
 exit /b 0

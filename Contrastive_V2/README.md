@@ -15,7 +15,9 @@ V2 import V1 (`Contrastive_V1/`) nhưng **không sửa file nào của V1**, nê
 | `train_v2.py` | train 5 variant: `base2`, `sacon`, `base2_argmax`, `base2_noexpr`, `iat` |
 | `tests/test_v2.py` | 29 test, gồm train thật trên CPU và evaluate bằng lệnh của V1 |
 | `tests/test_v2_runner.py` | 11 test cho runner V2: khoá, manifest, hàng đợi, quy tắc cặp, bàn giao chung thư mục với V1, bat, notebook |
-| `v2lock/` | khoá V2 (không bị hash) |
+| `v2lock/` | khoá V2 (không bị hash) và `v2lock/ci.py` (CI trên test) |
+| `refit_v2/` | dòng (b) của `base2` và `sacon` |
+| `tests/test_v2_refit_ci.py` | 7 test: manifest refit, lệnh refit, refit thật trên CPU, zip refit chờ run (a), CI V2 |
 
 Chạy test (cùng môi trường test của V1), từ `Contrastive_V1/`:
 
@@ -57,7 +59,12 @@ Evaluate và Tầng 2 dùng nguyên công cụ của V1: `train_contrastive.py e
 - Runner: `pc/train_v2_run.py` (dùng chung phần bàn giao với runner V1 qua `proto`). Tự dừng nếu chưa đủ 18 run V1.
 - Colab: cell I2, V, M2 trong `COLAB_CELLS.md`, notebook `notebooks/Train_V2_Colab.ipynb`. Máy 5090: `pc/windows/train_v2.bat`, `ban_giao_v2.bat`, `theo_doi_v2.bat`.
 
-## Còn thiếu trước khi mở test
+## Refit V2 và CI V2 (xong 1/12)
 
-1. Refit V2: manifest gộp fit + val cần nhãn 4 AU thêm cho cả frame val (18 run refit của `base2` và `sacon`).
-2. `contrast_ci` cho khoá V2 (`sacon − base2`), viết cùng cell mở test.
+- **Refit (dòng b):** `refit_v2/run.py` (ngoài file bị hash). `base2` và `sacon` train lại trên đủ 18 subject, dừng sau epoch E mà run (a) chọn, model `last.pt`. Manifest gộp dùng đúng `refit.run.derive` của V1; manifest V2 refit thêm nhãn 4 AU cho cả frame val cũ. Hash của cả hai nằm trong khoá V2 (tái tạo ở local 1/12). Runner: `train_v2_run.py refit` (cell V với `REFIT = True`, `train_v2.bat` chạy sau train). Zip `v2refit_*` chỉ được nhận khi run (a) tương ứng đã có và E trùng.
+- **CI:** `python -m v2lock.ci --runs <Sym>/runs_v2 --check-only | --output <Sym>/contrast_ci_v2/summary.json [--runs-v1 <Sym>/runs_aug1]`. P1 `sacon − base2` có phán quyết (cùng quy tắc và hàm bootstrap với V1); S1–S3 chỉ báo Δ và CI; S4 so với `full` của V1 chỉ mô tả. Không đọc test khi chưa đủ 45 run đúng khoá và đủ 45 bộ dự đoán test.
+
+## Còn thiếu trước khi mở test (chung với V1)
+
+1. Cell mở test duy nhất cho V1 + V2: evaluate test cho run (a) và `last.pt` của refit, Tầng 2 trên test, `contrast_ci` (V1) và `v2lock.ci` (V2).
+2. Tầng 2 trên refit dùng λ và ngưỡng C1 lấy từ run (a) tương ứng (`stage2_decoder` chưa hỗ trợ λ cố định; thiếu cả ở V1).
