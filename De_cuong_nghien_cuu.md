@@ -390,14 +390,14 @@ Chỉ một so sánh chính này được mở test. Các variant còn lại đ�
     - `full − baseline` đổi dấu theo fold và cách đo. Chi tiết ở CLAUDE.md §7.
 16. **Cập nhật 30/11 — nhãn biểu cảm giả:** 26,5% frame (57% frame có AU) hoà điểm khi tính `argmax(Y_a · M_AE)`; "Angry" và "Fear" gần như toàn bộ là tạo tác của thứ tự cột; `M_AE` chưa đối chiếu được với supplementary của paper. Giữ nguyên trong 18 run; sau đó chạy ablation γ = 0, `M_AE` xáo trộn, và nhãn giả xử lý mơ hồ (CONTEXT.md §3b, §6). Trong luận văn gọi là "nhãn biểu cảm giả theo nguyên mẫu FACS", không gọi là cảm xúc.
 17. **Quyết định 30/11 (chủ dự án) — V1 → V2 → mở test một lần:** train nốt 18 run V1 (khoá, không đổi); thiết kế V2 = contrastive nhận biết subject (SA-Con, `Huong_SOTA_Contrastive.md` §5) + nhãn biểu cảm giả xử lý mơ hồ (CONTEXT.md §3b, §6 mục 8–9), Tầng 2 giữ nguyên; **đăng ký thiết kế V2 vào đề cương trước khi train V2**; outer test chỉ mở **một lần cho mọi so sánh đã đăng ký của V1 và V2**. Lý do: mở test V1 rồi mới thiết kế V2 thì V2 là lần nhìn test thứ hai. Code V2 nằm ở `Contrastive_V2/`, import V1 nhưng không sửa V1, nên viết được trong lúc 18 run V1 còn chạy; chỉ train V2 sau khi đủ 18 run.
-18. **Bản nháp đăng ký V2 (30/11):** §9. Chờ chủ dự án chốt các quyết định ở §9.9; chưa train V2.
+18. **Đăng ký V2 (30/11):** §9. Chủ dự án chốt D1–D4: có `iat`, 3 seed, sampler lấy đều, không đăng ký track FMAE. Còn D5 (đối chiếu bảng nguyên mẫu) trước khi khoá; chưa train V2.
 
 
 ---
 
-## 9. Đăng ký thiết kế V2 — BẢN NHÁP 30/11, chờ chủ dự án chốt
+## 9. Đăng ký thiết kế V2 — chốt D1–D4 ngày 30/11, còn D5 trước khi khoá
 
-**Trạng thái.** Bản nháp. Chốt khi chủ dự án trả lời các quyết định ở §9.9; ngày chốt ghi vào dòng này. Sau khi chốt:
+**Trạng thái.** Chủ dự án chốt D1–D4 ngày 30/11 (§9.9). Còn D5 (đối chiếu bảng nguyên mẫu); D6 theo đề xuất. Bản đăng ký khoá khi D5 xong; ngày khoá ghi vào dòng này. Sau khi chốt:
 - không sửa nội dung; mọi thay đổi phải ghi thêm bên dưới, kèm ngày, lý do, và phải công bố trong luận văn;
 - không xem kết quả test nào trước khi mọi run đăng ký ở đây xong và Tầng 2 chạy xong trên val;
 - outer test mở **một lần** cho mọi so sánh đã đăng ký của V1 (§6) và V2 (§9.6).
@@ -413,7 +413,7 @@ Nguồn thiết kế: [Huong_SOTA_Contrastive.md](Huong_SOTA_Contrastive.md) §3
 | P3 | dòng (b) refit của `sacon` cạnh 63.0 | Vượt SymGraphAU cùng backbone không? | Mô tả (không phải kiểm định) |
 | S1 | `base2 − base2_argmax` | Nhãn biểu cảm giả mới có giúp không? | Ablation, báo Δ và CI |
 | S2 | `base2 − base2_noexpr` | Tác vụ biểu cảm phụ có giúp không? (ứng với 61.2 → 62.1 của paper) | Ablation, báo Δ và CI |
-| S3 | `sacon − iat` | Contrastive so với đối kháng danh tính | Ablation, chỉ khi D1 = có |
+| S3 | `sacon − iat` | Contrastive so với đối kháng danh tính | Ablation, báo Δ và CI (D1 = có, chốt 30/11) |
 | S4 | `sacon − full (V1)` | V2 so với V1 | Mô tả (sampler khác nhau, không ghép cặp) |
 
 V1 giữ nguyên so sánh đã đăng ký (`full − baseline`, §6) và mở test cùng lần. Như vậy có hai họ phán quyết contrastive (V1 và V2). Với quy tắc "Δ > 0 ở cả 3 seed", tỷ lệ ĐẠT nhầm của mỗi họ là 0.9–6.2% theo mô phỏng §6, nên của cả hai họ tối đa khoảng gấp đôi; báo con số này cạnh kết luận.
@@ -424,7 +424,7 @@ Dữ liệu và nhãn 8 AU đánh giá; 3 fold gốc; inner val `splits_v2`; Res
 
 ### 9.3 Thay đổi dùng chung cho mọi variant V2 (kể cả `base2`)
 
-1. **Sampler P×K theo subject:** mỗi batch 32 = 4 subject × 8 frame. Subject chọn ngẫu nhiên không lặp trong batch; frame trong subject lấy **đều** (D3). Một epoch có cùng số batch như V1 (`⌈N_fit / 32⌉`), nên 20 epoch so được với V1.
+1. **Sampler P×K theo subject:** mỗi batch 32 = 4 subject × 8 frame. Subject chọn ngẫu nhiên không lặp trong batch; frame trong subject lấy **đều** (D3, chốt 30/11). Một epoch có cùng số batch như V1 (`⌈N_fit / 32⌉`), nên 20 epoch so được với V1.
 2. **Dataset trả thêm subject id** và nhãn của 4 AU DISFA chưa dùng (AU5, AU15, AU17, AU20). 4 AU này chỉ dùng để tạo nhãn giả, chỉ đọc trên frame **fit**; 8 AU đánh giá không đổi.
 3. **Nhãn biểu cảm giả mới** (trừ `base2_argmax`, giữ quy tắc V1). 6 biểu cảm + Neutral; nguyên mẫu theo FACS (bảng phải đối chiếu lại FACS Investigator's Guide trước khi chốt, D5):
 
@@ -465,15 +465,15 @@ Ký hiệu: `s_i` subject của frame i, `J` Jaccard tập AU (8 AU), `z` embedd
 | `sacon` | `base2` + SA-Con | 9 | 9 |
 | `base2_argmax` | `base2` với nhãn giả quy tắc V1 | 9 | — |
 | `base2_noexpr` | `base2` bỏ `L_we` (γ = 0) | 9 | — |
-| `iat` (D1) | `base2` + head subject tuyến tính + GRL, λ = 0.5 | 9 | — |
+| `iat` | `base2` + head subject tuyến tính + GRL, λ = 0.5 | 9 | — |
 
-Tổng: 36 run (a) + 18 refit ngắn; thêm 9 nếu có `iat`; thêm 12 nếu cặp chính dùng 5 seed (D2). Ước lượng: `base2` khoảng 1 giờ/run trên máy 5090, `sacon` chậm hơn 30–40%; trên L4 chậm khoảng 2.5 lần. Chạy song song hai máy (khoảng 1.4 run/giờ) thì 36 run mất khoảng 26–30 giờ máy.
+Tổng (chốt 30/11): **45 run (a)** (5 variant × 3 fold × seed 0/1/2) + 18 refit ngắn cho `base2` và `sacon`. Ước lượng: `base2` khoảng 1 giờ/run trên máy 5090, `sacon` chậm hơn 30–40%; trên L4 chậm khoảng 2.5 lần. Chạy song song hai máy (khoảng 1.4 run/giờ) thì 45 run mất khoảng 32–38 giờ máy, chưa kể refit.
 
 Cặp `base2`/`sacon` (và mọi variant cùng fold/seed) phải **cùng hash khởi tạo**: các module chỉ có ở `sacon` (momentum encoder, queue) tạo sau khi tính hash, bằng cách chép từ mô hình đã khởi tạo, không rút thêm số ngẫu nhiên.
 
 ### 9.6 Tiêu chí
 
-- **P1 (`sacon − base2`):** như §6: mean Δ > 0 qua seed, CI (bootstrap subject trong từng fold, 2000 lần) không chứa 0 ở ít nhất 2/3 seed, và Δ > 0 ở cả 3 seed (`contrast_ci.contrast_verdict`). Nếu D2 = 5 seed thì quy tắc phải được mô phỏng lại bằng `sim_contrast_rule` và ghi vào đây **trước khi train**.
+- **P1 (`sacon − base2`):** như §6: mean Δ > 0 qua seed, CI (bootstrap subject trong từng fold, 2000 lần) không chứa 0 ở ít nhất 2/3 seed, và Δ > 0 ở cả 3 seed (`contrast_ci.contrast_verdict`). 3 seed (D2, chốt 30/11).
 - **P2 (`R0 − C0` trên `sacon`):** quy tắc cũ của Tầng 2 (§6).
 - **S1–S4:** báo Δ từng seed, mean ± SD, CI; không gọi là ĐẠT/TRƯỢT.
 - Luôn báo kèm "không ĐẠT không chứng minh vô ích" (§6: hiệu ứng +1 điểm chỉ phát hiện được 16–22% số lần).
@@ -492,14 +492,14 @@ Chạy `Contrastive_V1/diagnostics/` (cell N) cho mọi run V2, chỉ trên fit/
 
 ### 9.9 Quyết định chủ dự án cần chốt
 
-| | Câu hỏi | Đề xuất |
+| | Câu hỏi | Quyết định |
 |---|---|---|
-| D1 | Có chạy `iat` (+9 run) không? | Có, nếu ngân sách cho phép: so contrastive với đối kháng làm câu chuyện mạnh hơn |
-| D2 | Cặp chính `base2`/`sacon` dùng 3 hay 5 seed? | 3 seed (giữ quy tắc đã mô phỏng); 5 seed chỉ khi còn khoảng 15 giờ máy |
-| D3 | Frame trong mỗi subject lấy đều hay nghịch tần suất AU? | Lấy đều: `L_wa` đã cân theo tần suất, cân thêm lần nữa sẽ lệch hiệu chỉnh ở ngưỡng 0.5 |
-| D4 | Track backbone khuôn mặt (FMAE ViT-B)? | **Không đăng ký lần này** (ngân sách); ghi là hướng sau. Nếu làm sau khi mở test thì phải công bố là thiết kế sau khi đã thấy test |
-| D5 | Bảng nguyên mẫu ở §9.3 | Đối chiếu FACS Investigator's Guide (và supplementary của SymGraphAU nếu xin được) trước khi chốt |
-| D6 | Giữ cả hai ablation `base2_argmax` và `base2_noexpr`? | Giữ cả hai: rẻ, và trả lời trực tiếp câu hỏi về nhãn giả |
+| D1 | Có chạy `iat` (+9 run) không? | **Có** (chốt 30/11) |
+| D2 | Cặp chính `base2`/`sacon` dùng 3 hay 5 seed? | **3 seed** (chốt 30/11), giữ quy tắc đã mô phỏng |
+| D3 | Frame trong mỗi subject lấy đều hay nghịch tần suất AU? | **Lấy đều** (chốt 30/11): `L_wa` đã cân theo tần suất |
+| D4 | Track backbone khuôn mặt (FMAE ViT-B)? | **Không đăng ký lần này** (chốt 30/11). Nếu làm sau khi mở test thì phải công bố là thiết kế sau khi đã thấy test |
+| D5 | Bảng nguyên mẫu ở §9.3 | **Chưa xong:** đối chiếu FACS Investigator's Guide (và supplementary của SymGraphAU nếu xin được) trước khi khoá |
+| D6 | Giữ cả hai ablation `base2_argmax` và `base2_noexpr`? | Giữ cả hai (theo đề xuất; đổi được trước khi khoá) |
 
 ### 9.10 Không thuộc lần đăng ký này
 
