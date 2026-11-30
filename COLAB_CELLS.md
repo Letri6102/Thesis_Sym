@@ -899,6 +899,73 @@ drive.flush_and_unmount()
 
 ---
 
+## V. V2 trên Colab — nhận, train, bàn giao (đề cương §9, khoá 30/11)
+
+Có sẵn dạng notebook: [notebooks/Train_V2_Colab.ipynb](notebooks/Train_V2_Colab.ipynb) (Setup → I2 → V → M2). Code ở `Contrastive_V2/`, runner ở `pc/train_v2_run.py` (dùng chung phần bàn giao với runner V1).
+- **Chỉ train sau khi đủ 18 run V1:** runner tự dừng nếu `MyDrive/Sym/runs_aug1` chưa đủ (bản tóm tắt của máy kia tính là xong).
+- Cell V sinh `splits_v2_v2` từ `splits_v2` + nhãn gốc `DISFA/ActionUnit_Labels`, kiểm trùng khoá V2 từng byte; rồi `SMOKE = True` để chạy thử 1 epoch `base2` + `sacon`, hoặc train cả 45 run (5 variant × 3 fold × 3 seed). Run ở `MyDrive/Sym/runs_v2/`.
+- Quy tắc như V1: run dở resume được ở máy nào cùng khoá; mọi variant cùng fold/seed phải cùng hash khởi tạo; bản nhận chỉ thay bản đang có khi nối tiếp.
+- Zip V2 (`v2_*`, `partial_v2_*`, `v2stubs_*`) dùng chung thư mục `upload/` và `handoff/` với V1; cell I bỏ qua zip V2, cell I2 bỏ qua zip V1.
+- Evaluate và Tầng 2: dùng nguyên cell L với `--runs runs_v2` và các variant V2 (sẽ viết cùng cell mở test).
+
+```python
+# ==== Cell I2: nhận run V2 từ máy 5090 (MyDrive/Sym/upload: v2_*, partial_v2_*) — kiểm khoá V2, dòng lịch sử, cặp ====
+if not os.path.isdir('/content/drive/MyDrive'):            # cell I/M tháo Drive ở cuối: mount lại
+    drive.mount('/content/drive')
+sys.path.insert(0, str(REPO / 'pc'))
+import train_v2_run as V2R
+V2R.PC.receive(SYM / 'upload', out=SYM, lock=V2R.LOCK_V2, work=Path('/content/pc_import_v2'), proto=V2R.PROTO_V2)
+V2R.progress(SYM)
+print('Đang chờ Drive đồng bộ...', flush=True)
+drive.flush_and_unmount()
+```
+
+```python
+# ==== Cell V: V2 — manifest V2, rồi smoke hoặc train bằng runner V2 (đề cương §9, khoá 30/11). KHÔNG đụng test ====
+if not os.path.isdir('/content/drive/MyDrive'):            # cell I/M tháo Drive ở cuối: mount lại
+    drive.mount('/content/drive')
+assert str(DATA).startswith('/content/'), 'Ảnh chưa nằm trong /content: chạy Setup với IMAGES = True'
+shutil.copytree(SPLITS, DATA / 'splits_v2', dirs_exist_ok=True)     # runner kiểm hash khoá
+LABELS = Path('/content/ActionUnit_Labels')                         # nhãn gốc 12 AU, chép về ổ cục bộ (có timeout)
+if not LABELS.exists():
+    subprocess.run(['cp', '-r', str(SYM / 'DISFA' / 'ActionUnit_Labels'), str(LABELS)], check=True, timeout=1800)
+runner = [sys.executable, '-u', REPO / 'pc' / 'train_v2_run.py']
+run_logged(runner + ['manifest', '--data', DATA, '--labels', LABELS], 'v2_manifest')
+shutil.copytree(DATA / 'splits_v2_v2', SYM / 'splits_v2_v2', dirs_exist_ok=True)   # bản lưu trên Drive để tra
+SMOKE = False                    # True: chỉ chạy thử 1 epoch base2 + sacon (fold 2, seed 0), không train
+SEEDS, FOLDS = [0, 1, 2], [1, 2, 3]
+OLD_SESSION_DEAD = False         # chỉ đặt True khi chắc chắn phiên Colab trước đã tắt hẳn
+RECLAIM = False                  # chỉ đặt True khi lấy lại run đã bàn giao mà máy 5090 CHƯA train tiếp
+if SMOKE:
+    run_logged(runner + ['smoke', '--data', DATA, '--out', SYM], 'v2_smoke')
+else:
+    args = ['--data', DATA, '--out', SYM, '--seeds', *SEEDS, '--folds', *FOLDS, '--no-pack']
+    args += ['--old-session-dead'] * OLD_SESSION_DEAD + ['--reclaim'] * RECLAIM
+    run_logged(runner + ['train', *args], 'v2_train')         # tự dừng nếu runs_aug1 chưa đủ 18 run V1
+run_logged(runner + ['progress', '--out', SYM], 'v2_progress')
+```
+
+```python
+# ==== Cell M2: bàn giao V2 cho máy 5090 — partial_v2_* + v2stubs_* vào MyDrive/Sym/handoff ====
+# Dừng cell V trước. Run V2 dở được đánh dấu HANDED_OFF trên Drive: Colab không train tiếp cho tới khi nhận bản mới về (cell I2).
+if not os.path.isdir('/content/drive/MyDrive'):            # cell I/M tháo Drive ở cuối: mount lại
+    drive.mount('/content/drive')
+STOPPED_HERE = False             # True: vừa tự dừng cell V trong phiên này, không cần chờ 15 phút
+sys.path.insert(0, str(REPO / 'pc'))
+import train_v2_run as V2R
+OUT_DIR = SYM / 'handoff'
+for old in list(OUT_DIR.glob('partial_v2_*.zip')) + list(OUT_DIR.glob('v2stubs_*.zip')):   # bản cũ chưa dùng: cất đi
+    (OUT_DIR / 'cu').mkdir(parents=True, exist_ok=True)
+    shutil.move(str(old), str(OUT_DIR / 'cu' / old.name))
+V2R.PC.send(out=SYM, dest=OUT_DIR, complete='stub', lock=V2R.LOCK_V2, work=Path('/content/handoff_work_v2'),
+            old_session_dead=STOPPED_HERE, to='máy 5090', proto=V2R.PROTO_V2)
+print('Tải các file trên trong MyDrive/Sym/handoff về máy cá nhân, chép vào D:\\LVTS_TriLe\\nhan trên máy 5090,'
+      ' rồi chạy pc\\windows\\train_v2.bat (tự nhận trước khi train).', flush=True)
+drive.flush_and_unmount()
+```
+
+---
+
 ## Phụ lục
 
 **Kéo log và kết quả về máy để phân tích** (bỏ ảnh, nhãn gốc, trọng số):

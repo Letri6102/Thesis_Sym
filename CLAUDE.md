@@ -87,8 +87,8 @@ Contrastive_V1/remote_stage2/ script cho máy remote (runs_retry1, splits cũ) �
 MultiviewSymAU-master/       bản cài đặt lại SymGraphAU (Stage 2/3 cũ) để đối chiếu
 Tang2_Decoder.ipynb          Tầng 2 bản notebook 13/11 — LỖI THỜI, lệch đề cương; dùng stage2_decoder
 De_cuong_nghien_cuu.md       đề cương bản 2
-notebooks/                   Train_Colab.ipynb (Setup + I nhận + G2 train + M bàn giao), Tong_hop_val.ipynb (Setup + I + L: tổng hợp chỉ val), Nhap_run_PC.ipynb (Setup + I), Bao_cao_log.ipynb (cell F) — bản đang dùng; Train_18_run.ipynb (cell G, K) không dùng nữa
-pc/                          runner chung cho máy 5090 và Colab: setup_env.py, train_18_run.py (prepare/from-folder/check/smoke/train/refit/status/progress/send/receive), make_bundle.py + windows/*.bat (train_data_co_san.bat = nhận + train + refit; ban_giao.bat = bàn giao cho Colab; theo_doi.bat = % và giờ xong dự kiến), README.md
+notebooks/                   Train_Colab.ipynb (Setup + I nhận + G2 train + M bàn giao), Train_V2_Colab.ipynb (V2: Setup + I2 + V + M2), Tong_hop_val.ipynb (Setup + I + L: tổng hợp chỉ val), Nhap_run_PC.ipynb (Setup + I), Bao_cao_log.ipynb (cell F) — bản đang dùng; Train_18_run.ipynb (cell G, K) không dùng nữa
+pc/                          runner chung cho máy 5090 và Colab: setup_env.py, train_18_run.py (prepare/from-folder/check/smoke/train/refit/status/progress/send/receive), train_v2_run.py (V2: manifest/check/smoke/train/progress/send/receive), make_bundle.py + windows/*.bat (train_data_co_san.bat = nhận + train + refit; ban_giao.bat = bàn giao cho Colab; theo_doi.bat = % và giờ xong dự kiến; train_v2.bat, ban_giao_v2.bat, theo_doi_v2.bat cho V2), README.md
 CONTEXT.md                   baseline SymGraphAU (paper), số cần vượt, đối chiếu pipeline, hướng cải tiến
 ```
 
@@ -115,7 +115,7 @@ Quy tắc cho mọi cell:
 - Mọi lựa chọn (checkpoint, ngưỡng, λ, luật) **chỉ** dựa trên inner val. Outer test chỉ mở **một lần**, sau khi đã chốt thiết kế.
   - **Chủ dự án chốt 30/11: V1 → V2 → mở test một lần.** Train nốt 18 run V1 (khoá hiện tại). Thiết kế V2 = contrastive nhận biết subject (SA-Con, `Huong_SOTA_Contrastive.md` §5) + nhãn biểu cảm giả xử lý mơ hồ (CONTEXT.md §3b, §6 mục 8–9); Tầng 2 giữ nguyên. Thiết kế V2 phải đăng ký vào đề cương trước khi train V2. Test chỉ mở một lần cho mọi so sánh đã đăng ký của V1 và V2; **không mở test cho riêng V1**.
   - Code V2 ở `Contrastive_V2/` (import V1, không sửa V1, nên hash và resume của run V1 không đổi): viết được trong lúc V1 còn chạy; train V2 chỉ sau khi đủ 18 run V1.
-  - **Code lõi V2 xong 30/11** (manifest V2, sampler, nhãn giả, SA-Con, C5, IAT, `train_v2.py`; 29 test). Còn thiếu: chế độ V2 của runner, cell Colab, refit V2, CI V2 (`Contrastive_V2/README.md`).
+  - **Code lõi V2 xong 30/11** (manifest V2, sampler, nhãn giả, SA-Con, C5, IAT, `train_v2.py`; 29 test). **Runner + cell V2 xong 1/12:** `pc/train_v2_run.py` (khoá V2 ở `Contrastive_V2/v2lock/`, gồm hash 3 manifest V2 tái tạo ở local), cell I2/V/M2 và `notebooks/Train_V2_Colab.ipynb`, bat `train_v2.bat`/`ban_giao_v2.bat`/`theo_doi_v2.bat`. Runner V2 **tự dừng nếu chưa đủ 18 run V1** (`--before-v1` chỉ khi chủ dự án cho phép). Zip V2 (`v2_*`, `partial_v2_*`, `v2stubs_*`) dùng chung thư mục với V1, mỗi runner bỏ qua zip của bộ kia. Còn thiếu: refit V2 và CI V2 (`Contrastive_V2/README.md`).
 - Test đã bị mở trên detector cũ (29/10 cho Tầng 1, 13/11 cho Tầng 2). Các số đó chỉ là **thăm dò**; không so trực tiếp với run mới.
 - Cả 9 run trong `runs_retry1` chạy **không augmentation** (hash khớp `experiment_data.py.bak_20261113_1402`). `strong_train_aug` có trong `experiment_data.py` từ 13/11; mọi run mới ghi vào `runs_aug1`.
 - Tầng 2: nhánh chính là **R0** (luật dữ liệu, bias 0, λ chọn trên val); so sánh chính là `R0 − C0`. Bỏ R\* (20/11). C1/R1 (ngưỡng chỉnh trên 3 subject val) chỉ là nhánh phụ. `R_FACS` (5 luật viết tay) trả lời Q2a. Giai đoạn thiết kế chạy `--val-only`.

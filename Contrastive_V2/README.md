@@ -14,6 +14,8 @@ V2 import V1 (`Contrastive_V1/`) nhưng **không sửa file nào của V1**, nê
 | `v2_losses.py` | `GlobalSALoss`, `NodeSALoss` + `PerAUQueues` + `MomentumKeyEncoder`, quy tắc C5, `SubjectHead` (IAT) |
 | `train_v2.py` | train 5 variant: `base2`, `sacon`, `base2_argmax`, `base2_noexpr`, `iat` |
 | `tests/test_v2.py` | 29 test, gồm train thật trên CPU và evaluate bằng lệnh của V1 |
+| `tests/test_v2_runner.py` | 11 test cho runner V2: khoá, manifest, hàng đợi, quy tắc cặp, bàn giao chung thư mục với V1, bat, notebook |
+| `v2lock/` | khoá V2 (không bị hash) |
 
 Chạy test (cùng môi trường test của V1), từ `Contrastive_V1/`:
 
@@ -49,9 +51,13 @@ Evaluate và Tầng 2 dùng nguyên công cụ của V1: `train_contrastive.py e
 - **`L_we`:** BCE của V1 trên nhãn mềm, trung bình trên frame không bị loại; `base2_argmax` cho đúng giá trị `ExpressionBCELoss` của V1.
 - **Optimizer:** một nhóm tham số (V1 dùng hai nhóm cùng lr, tương đương).
 
-## Còn thiếu trước khi train V2
+## Runner và cell (xong 1/12)
 
-1. Runner (`pc/train_18_run.py`): chế độ V2 cho Colab và máy 5090 (khoá V2, smoke 1 epoch `base2` và `sacon`, bàn giao như V1).
-2. Cell Colab sinh manifest V2 và train.
-3. Refit V2: manifest gộp fit + val cần nhãn 4 AU thêm cho cả frame val.
-4. `contrast_ci` cho khoá V2 (`sacon − base2`), viết cùng cell mở test.
+- Khoá V2: `v2lock/` (ngoài danh sách file bị hash): cấu hình, hash code V2 + V1, hash `splits_v2` và 3 manifest V2 (tái tạo ở local từ list + nhãn gốc, kiểm chéo 8 AU từng frame fit). Test `test_v2_lock_matches_code` đỏ nghĩa là code đã đổi.
+- Runner: `pc/train_v2_run.py` (dùng chung phần bàn giao với runner V1 qua `proto`). Tự dừng nếu chưa đủ 18 run V1.
+- Colab: cell I2, V, M2 trong `COLAB_CELLS.md`, notebook `notebooks/Train_V2_Colab.ipynb`. Máy 5090: `pc/windows/train_v2.bat`, `ban_giao_v2.bat`, `theo_doi_v2.bat`.
+
+## Còn thiếu trước khi mở test
+
+1. Refit V2: manifest gộp fit + val cần nhãn 4 AU thêm cho cả frame val (18 run refit của `base2` và `sacon`).
+2. `contrast_ci` cho khoá V2 (`sacon − base2`), viết cùng cell mở test.

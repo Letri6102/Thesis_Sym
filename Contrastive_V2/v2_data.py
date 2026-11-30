@@ -129,7 +129,7 @@ def main(argv=None):
         target = out / f"fold{k}.json"
         if target.exists() and json.loads(target.read_text(encoding="utf-8")) != mv:
             raise FileExistsError(f"Không ghi đè manifest V2 khác nội dung: {target}")
-        target.write_text(json.dumps(mv, indent=2), encoding="utf-8")
+        target.write_bytes(json.dumps(mv, indent=2).encode("utf-8"))     # LF trên mọi hệ điều hành: hash khớp khoá
         ex = np.array([[(int(c, 16) >> b) & 1 for b in range(4)] for c in mv["extra_fit"]])
         print(f"{target}: {mv['n_fit']} frame fit | dương " + ", ".join(
             f"AU{au} {int(ex[:, b].sum())}" for b, au in enumerate(C.EXTRA_AUS)))

@@ -744,22 +744,60 @@ def _done(kind, rd, epochs):
         (Path(rd) / STUB_FILE).exists() or (Path(rd) / "last.pt").exists())
 
 
-def send(out=OUT, dest=None, complete="zip", lock=LOCK, work=None, copy=_copy, old_session_dead=False, to="máy kia"):
+def _v1_checker(out, lock, refit_hash, R):
+    """Kiểm một run V1 vừa nhận: khoá, đủ file, refit cần run (a) và đúng E."""
+    epochs = lock["common"]["epochs"]
+
+    def check(item, kind, v, k, s, cfg):
+        if kind == "refit1":
+            if refit_hash is None:
+                return "rejected", "thiếu --data để kiểm manifest refit"
+            bad = config_problems(cfg, v, k, s, dict(lock, manifests={**lock["manifests"], k: refit_hash[k]}))
+        else:
+            bad = config_problems(cfg, v, k, s, lock)
+        if bad:
+            return "rejected", f"lệch khoá: {bad}"
+        stub = (item / STUB_FILE).exists()
+        if not stub and not (item / "last.pt").exists():
+            return "rejected", "thiếu last.pt"
+        if kind == "aug1" and is_done(item, epochs) and not stub:
+            bad = run_problems(item, v, k, s, lock)
+            if bad:
+                return "rejected", f"chưa đủ: {bad}"
+        if kind == "refit1" and (item / "refit.json").exists():
+            run_a = Path(out) / "runs_aug1" / v / f"fold{k}" / f"seed{s}"
+            if a_problems(run_a, v, k, s, lock):
+                return "wait", "chưa có run (a) tương ứng ở đây"
+            if json.loads((item / "refit.json").read_text(encoding="utf-8"))["E"] != R.selected_epoch(run_a):
+                return "rejected", "E khác epoch run (a) chọn"
+        return None
+    return check
+
+
+# Bộ run cho send/receive. V2 (pc/train_v2_run.py) truyền proto của nó; mặc định là bộ 18 run V1.
+V1_PROTO = dict(kinds=KIND_DIR, jobs=lambda: jobs(), zip_re=ZIP_RE, stub_prefix="stubs_",
+                siblings=lambda v: [OTHER[v]], done=lambda kind, rd, epochs: _done(kind, rd, epochs),
+                log_name=lambda kind, v, k, s: f"{'refit1_' if kind == 'refit1' else ''}{v}_fold{k}_seed{s}")
+
+
+def send(out=OUT, dest=None, complete="zip", lock=LOCK, work=None, copy=_copy, old_session_dead=False, to="máy kia",
+         proto=None):
     """Bàn giao cho máy kia. Run dở: zip đủ file để train tiếp (partial_<loại>_...), rồi đánh dấu HANDED_OFF ở đây.
     Run xong: complete='zip' gửi zip đầy đủ (máy 5090 → Drive: Colab cần best.pt để evaluate);
-              complete='stub' chỉ gửi file nhỏ trong một zip stubs_ (Drive → máy 5090: đủ để bỏ qua và để refit biết E).
+              complete='stub' chỉ gửi file nhỏ trong một zip <stub_prefix> (Drive → máy 5090: đủ để bỏ qua và để refit biết E).
     work: thư mục tạm trên ổ cục bộ (Colab) — chép run từ Drive về đây trước khi nén."""
+    pr = proto or V1_PROTO
     out, epochs = Path(out), lock["common"]["epochs"]
     dest = Path(dest or out / "upload")
     dest.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y%m%d_%H%M%S")
     made, notes, stubs = [], [], []
-    for kind, root in KIND_DIR.items():
-        for v, k, s in jobs():
+    for kind, root in pr["kinds"].items():
+        for v, k, s in pr["jobs"]():
             rd, name = out / root / v / f"fold{k}" / f"seed{s}", f"{kind}_{v}_fold{k}_seed{s}"
             if not (rd / "config.json").exists() or (rd / STUB_FILE).exists():
                 continue                                    # chưa có, hoặc là bản tóm tắt của run xong ở máy kia
-            if _done(kind, rd, epochs):
+            if pr["done"](kind, rd, epochs):
                 if complete == "stub":
                     stubs.append((root, v, k, s, rd))
                 elif not any((d / f"{name}.zip").exists() for d in (dest, dest / "done", dest / "duplicate")):
@@ -768,7 +806,7 @@ def send(out=OUT, dest=None, complete="zip", lock=LOCK, work=None, copy=_copy, o
             if not (rd / "last.pt").exists():
                 notes.append(f"{name}: chưa xong epoch nào, không có gì để gửi")
                 continue
-            log_name = f"{'refit1_' if kind == 'refit1' else ''}{v}_fold{k}_seed{s}"
+            log_name = pr["log_name"](kind, v, k, s)
             age = log_age(out, log_name)
             if age is not None and age < BUSY_MIN and not old_session_dead:
                 raise SystemExit(f"{log_name}: log vừa được ghi {age:.0f} phút trước, có thể vẫn đang train. "
@@ -789,7 +827,8 @@ def send(out=OUT, dest=None, complete="zip", lock=LOCK, work=None, copy=_copy, o
             made.append(zp)
     if stubs:
         base = Path(work) if work else out
-        tmp = base / f"stubs_{stamp}.zip.partial"
+        base.mkdir(parents=True, exist_ok=True)
+        tmp = base / f"{pr['stub_prefix']}{stamp}.zip.partial"
         with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
             for root, v, k, s, rd in stubs:
                 if not (rd / INIT_FILE).exists() and (rd / "last.pt").exists():
@@ -806,7 +845,7 @@ def send(out=OUT, dest=None, complete="zip", lock=LOCK, work=None, copy=_copy, o
                     if (rd / f).exists():
                         z.writestr(f"{root}/{v}/fold{k}/seed{s}/{f}", (rd / f).read_bytes())
                 z.writestr(f"{root}/{v}/fold{k}/seed{s}/{STUB_FILE}", json.dumps(dict(at=stamp)))
-        zp = dest / f"stubs_{stamp}.zip"
+        zp = dest / f"{pr['stub_prefix']}{stamp}.zip"
         if work:
             copy(tmp, zp)
             tmp.unlink()
@@ -821,16 +860,21 @@ def send(out=OUT, dest=None, complete="zip", lock=LOCK, work=None, copy=_copy, o
     return made
 
 
-def receive(src, out=OUT, splits=None, data=None, lock=LOCK, work=None, copy=_copy, busy_min=None):
-    """Nhận zip từ máy kia vào <out>: aug1_/refit1_ (run xong), partial_aug1_/partial_refit1_ (run dở), stubs_ (tóm tắt).
+def receive(src, out=OUT, splits=None, data=None, lock=LOCK, work=None, copy=_copy, busy_min=None, proto=None):
+    """Nhận zip từ máy kia vào <out>: <loại>_ (run xong), partial_<loại>_ (run dở), <stub_prefix> (tóm tắt).
     Bản nhận thay bản đang có chỉ khi nối tiếp nó; bản bị thay cất vào failed_runs/. Lệch nhánh, lệch khoá hoặc lệch
-    khởi tạo với run cùng cặp thì không nhập. Zip đã xử lý chuyển sang <src>/done|duplicate|rejected/."""
-    from refit import run as R
+    khởi tạo với run cùng cặp thì không nhập. Zip đã xử lý chuyển sang <src>/done|duplicate|rejected/.
+    Zip của bộ run khác (V1 so với V2) được để nguyên, nên hai bộ dùng chung được một thư mục nhận."""
     src, out = Path(src), Path(out)
     busy_min = BUSY_MIN if busy_min is None else busy_min
     work = Path(work or out / "_nhan_tmp")
-    refit_hash = R.write_manifests(Path(splits or Path(data) / "splits_v2"), data, out / "runs_refit1") if data else None
-    epochs = lock["common"]["epochs"]
+    if proto is None:
+        from refit import run as R
+        pr = V1_PROTO
+        refit_hash = R.write_manifests(Path(splits or Path(data) / "splits_v2"), data, out / "runs_refit1") if data else None
+        check = _v1_checker(out, lock, refit_hash, R)
+    else:
+        pr, check = proto, proto["make_check"](out, lock)
 
     def park(z, sub):
         (src / sub).mkdir(parents=True, exist_ok=True)
@@ -838,37 +882,22 @@ def receive(src, out=OUT, splits=None, data=None, lock=LOCK, work=None, copy=_co
 
     def install(item, kind, v, k, s):
         """Trả về (kết quả, lý do): installed | duplicate | rejected | busy | wait."""
-        target = out / KIND_DIR[kind] / v / f"fold{k}" / f"seed{s}"
+        target = out / pr["kinds"][kind] / v / f"fold{k}" / f"seed{s}"
         try:
             cfg = json.loads((item / "config.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return "rejected", "thiếu config.json"
-        if kind == "refit1":
-            if refit_hash is None:
-                return "rejected", "thiếu --data để kiểm manifest refit"
-            bad = config_problems(cfg, v, k, s, dict(lock, manifests={**lock["manifests"], k: refit_hash[k]}))
-        else:
-            bad = config_problems(cfg, v, k, s, lock)
-        if bad:
-            return "rejected", f"lệch khoá: {bad}"
+        verdict = check(item, kind, v, k, s, cfg)
+        if verdict:
+            return verdict
         stub = (item / STUB_FILE).exists()
-        if not stub and not (item / "last.pt").exists():
-            return "rejected", "thiếu last.pt"
-        if kind == "aug1" and is_done(item, epochs) and not stub:
-            bad = run_problems(item, v, k, s, lock)
-            if bad:
-                return "rejected", f"chưa đủ: {bad}"
-        if kind == "refit1" and (item / "refit.json").exists():
-            run_a = out / "runs_aug1" / v / f"fold{k}" / f"seed{s}"
-            if a_problems(run_a, v, k, s, lock):
-                return "wait", "chưa có run (a) tương ứng ở đây"
-            if json.loads((item / "refit.json").read_text(encoding="utf-8"))["E"] != R.selected_epoch(run_a):
-                return "rejected", "E khác epoch run (a) chọn"
         write_init(item)
-        mine, partner = run_init(item), out / KIND_DIR[kind] / OTHER[v] / f"fold{k}" / f"seed{s}"
-        pi = run_init(partner) if (partner / "config.json").exists() else None
-        if mine and pi and mine != pi:
-            return "rejected", f"khởi tạo {mine[:12]}… khác run cùng cặp {pi[:12]}…"
+        mine = run_init(item)
+        for sib in pr["siblings"](v):
+            partner = out / pr["kinds"][kind] / sib / f"fold{k}" / f"seed{s}"
+            pi = run_init(partner) if (partner / "config.json").exists() else None
+            if mine and pi and mine != pi:
+                return "rejected", f"khởi tạo {mine[:12]}… khác run cùng cặp {pi[:12]}…"
         rel = relation(target, item)
         if rel in ("same", "behind"):
             if rel == "same" and (target / HANDED_FILE).exists():
@@ -876,8 +905,7 @@ def receive(src, out=OUT, splits=None, data=None, lock=LOCK, work=None, copy=_co
             return "duplicate", ("trùng bản đang có" if rel == "same" else "bản đang có đã đi xa hơn")
         if rel == "fork":
             return "rejected", "LỆCH NHÁNH với bản đang có (hai nơi cùng train run này): gửi Claude, không tự chọn"
-        log_name = f"{'refit1_' if kind == 'refit1' else ''}{v}_fold{k}_seed{s}"
-        age = log_age(out, log_name)
+        age = log_age(out, pr["log_name"](kind, v, k, s))
         if age is not None and age < busy_min:
             return "busy", f"log vừa được ghi {age:.0f} phút trước (có thể đang train)"
         if target.exists():
@@ -892,9 +920,13 @@ def receive(src, out=OUT, splits=None, data=None, lock=LOCK, work=None, copy=_co
         return "installed", ("bản tóm tắt (run xong ở máy kia)" if stub else f"{n_epochs(target)} epoch")
 
     results = {}
-    zips = sorted(src.glob("*.zip"), key=lambda z: (not z.name.startswith("stubs_"), "refit1" in z.name, z.name))
+    zips = sorted(src.glob("*.zip"), key=lambda z: (not z.name.startswith(pr["stub_prefix"]), "refit" in z.name, z.name))
     say(f"{len(zips)} zip chờ nhận trong {src}")
     for z in zips:
+        m = pr["zip_re"].fullmatch(z.stem)
+        if not m and not z.stem.startswith(pr["stub_prefix"]):
+            say(f"  {z.name}: tên lạ, bỏ qua")
+            continue
         tmp = work / z.stem
         shutil.rmtree(tmp, ignore_errors=True)
         tmp.mkdir(parents=True)
@@ -906,7 +938,6 @@ def receive(src, out=OUT, splits=None, data=None, lock=LOCK, work=None, copy=_co
                 say(f"  {z.name}: zip chứa đường dẫn lạ → KHÔNG nhập")
                 park(z, "rejected")
                 continue
-            m = ZIP_RE.fullmatch(z.stem)
             if m:
                 prefix = f"{m[3]}/fold{m[4]}/seed{m[5]}/"
                 if any(not n.startswith(prefix) for n in names):
@@ -915,16 +946,13 @@ def receive(src, out=OUT, splits=None, data=None, lock=LOCK, work=None, copy=_co
                     continue
                 f.extractall(tmp / "x")
                 items = [(m[2], m[3], int(m[4]), int(m[5]), tmp / "x" / m[3] / f"fold{m[4]}" / f"seed{m[5]}")]
-            elif z.stem.startswith("stubs_"):
+            else:
                 f.extractall(tmp / "x")
-                for kind, root in KIND_DIR.items():
-                    for v, k, s in jobs():
+                for kind, root in pr["kinds"].items():
+                    for v, k, s in pr["jobs"]():
                         d = tmp / "x" / root / v / f"fold{k}" / f"seed{s}"
                         if (d / STUB_FILE).exists():
                             items.append((kind, v, k, s, d))
-            else:
-                say(f"  {z.name}: tên lạ, bỏ qua")
-                continue
         outcome = []
         for kind, v, k, s, d in items:
             r, why = install(d, kind, v, k, s)

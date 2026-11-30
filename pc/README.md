@@ -143,6 +143,18 @@ Drive (`MyDrive/Sym`) là bản chính. Mỗi lúc chỉ một nơi train một 
   - Máy train từng đoạn epoch được ghi ở `machines.json` trong run.
 - **Chạy song song cho nhanh:** chia theo seed. Ví dụ Colab giữ seed đang làm (`SEEDS` trong cell G2), máy 5090 nhận các seed còn lại (sửa dòng `set "SEEDS=..."` trong `train_data_co_san.bat` khi file **không** chạy). Cuối cùng gom zip của máy 5090 về Drive bằng cell I.
 
+## 6c. V2 (đề cương §9, khoá 30/11): chỉ sau khi đủ 18 run V1
+
+Runner: `pc/train_v2_run.py`, khoá ở `Contrastive_V2/v2lock/`. Runner tự dừng nếu `pc_runs/runs_aug1` chưa đủ 18 run V1; run V1 xong trên Colab phải được nhận về dạng bản tóm tắt trước (cell M của Colab → `D:\LVTS_TriLe\nhan`).
+- **Máy 5090:** nháy đúp `pc\windows\train_v2.bat`. File này:
+  1. sinh `DISFA\splits_v2_v2` từ nhãn gốc của thư mục Khang (chỉ đọc) và kiểm trùng khoá từng byte;
+  2. nhận bàn giao V1 và V2 trong `D:\LVTS_TriLe\nhan`;
+  3. lần đầu chạy thử 1 epoch `base2` + `sacon` (gửi Claude kết quả), các lần sau train 45 run (5 variant × 3 fold × 3 seed).
+- **Bàn giao cho Colab:** đóng cửa sổ train, chạy `pc\windows\ban_giao_v2.bat`; chép `v2_*` và `partial_v2_*` trong `pc_runs\upload` lên `MyDrive/Sym/upload/`, chạy cell I2.
+- **Xem tiến độ:** `pc\windows\theo_doi_v2.bat`.
+- **Colab:** `notebooks/Train_V2_Colab.ipynb` (Setup → I2 → V → M2); cell V có `SMOKE = True` để chạy thử.
+- Quy tắc giống V1: một nơi train một run; bản nhận chỉ thay khi nối tiếp; mọi variant cùng fold/seed phải cùng hash khởi tạo.
+
 ## 6b. Xem tiến độ: % hoàn thành và giờ xong dự kiến
 
 - **Bấm là xem:** nháy đúp `D:\LVTS_TriLe\Thesis_Sym\pc\windows\theo_doi.bat`. Cửa sổ làm mới mỗi 60 giây, chỉ đọc, đóng lúc nào cũng được; không ảnh hưởng train đang chạy.
