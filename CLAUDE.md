@@ -24,7 +24,7 @@ Mỗi backbone phải so với số của chính backbone đó.
 
 ## 2. Luồng làm việc
 
-1. Sửa code ở local, chạy `pytest` nếu sửa Tầng 1.
+1. Sửa code ở local, chạy `pytest` nếu sửa Tầng 1. Từ `Contrastive_V1/`: `.venv-tests/Scripts/python -m pytest tests ../Contrastive_V2/tests` (V2 có 29 test, gồm train thật trên CPU).
 2. `git commit` rồi `git push origin main`.
 3. Trên Colab, chạy cell **Setup** (mục 5). Cell này clone repo, hoặc `fetch` + `reset --hard` về `origin/main`.
 4. Chạy các cell train/evaluate/Tầng 2. Mọi đầu ra ghi vào `MyDrive/Sym/...`.
@@ -79,6 +79,7 @@ Contrastive_V1/checkpoints/resnet50-19c8e357.pth   trọng số ImageNet
 
 ```text
 Contrastive_V1/              Tầng 1 (train_contrastive.py là entry point) + stage2_decoder/ (Tầng 2 chuẩn, test: tests/test_stage2.py)
+Contrastive_V2/              thiết kế V2 đã đăng ký (đề cương §9): import V1, không sửa V1; README.md ghi chi tiết cài đặt và việc còn thiếu (runner, cell, refit, CI)
 Contrastive_V1/refit/        dòng (b) refit: gọi train_contrastive đã khoá với manifest gộp fit + val (test: tests/test_refit.py)
 Contrastive_V1/diagnostics/  chẩn đoán CHỈ fit/val (cell N): AUC + ngưỡng theo subject val, probe danh tính, chuẩn gradient (test: tests/test_diagnostics.py)
 Huong_SOTA_Contrastive.md    nhận xét pipeline + đề xuất Contrastive V2 (SA-Con), 28/11
@@ -114,6 +115,7 @@ Quy tắc cho mọi cell:
 - Mọi lựa chọn (checkpoint, ngưỡng, λ, luật) **chỉ** dựa trên inner val. Outer test chỉ mở **một lần**, sau khi đã chốt thiết kế.
   - **Chủ dự án chốt 30/11: V1 → V2 → mở test một lần.** Train nốt 18 run V1 (khoá hiện tại). Thiết kế V2 = contrastive nhận biết subject (SA-Con, `Huong_SOTA_Contrastive.md` §5) + nhãn biểu cảm giả xử lý mơ hồ (CONTEXT.md §3b, §6 mục 8–9); Tầng 2 giữ nguyên. Thiết kế V2 phải đăng ký vào đề cương trước khi train V2. Test chỉ mở một lần cho mọi so sánh đã đăng ký của V1 và V2; **không mở test cho riêng V1**.
   - Code V2 ở `Contrastive_V2/` (import V1, không sửa V1, nên hash và resume của run V1 không đổi): viết được trong lúc V1 còn chạy; train V2 chỉ sau khi đủ 18 run V1.
+  - **Code lõi V2 xong 30/11** (manifest V2, sampler, nhãn giả, SA-Con, C5, IAT, `train_v2.py`; 29 test). Còn thiếu: chế độ V2 của runner, cell Colab, refit V2, CI V2 (`Contrastive_V2/README.md`).
 - Test đã bị mở trên detector cũ (29/10 cho Tầng 1, 13/11 cho Tầng 2). Các số đó chỉ là **thăm dò**; không so trực tiếp với run mới.
 - Cả 9 run trong `runs_retry1` chạy **không augmentation** (hash khớp `experiment_data.py.bak_20261113_1402`). `strong_train_aug` có trong `experiment_data.py` từ 13/11; mọi run mới ghi vào `runs_aug1`.
 - Tầng 2: nhánh chính là **R0** (luật dữ liệu, bias 0, λ chọn trên val); so sánh chính là `R0 − C0`. Bỏ R\* (20/11). C1/R1 (ngưỡng chỉnh trên 3 subject val) chỉ là nhánh phụ. `R_FACS` (5 luật viết tay) trả lời Q2a. Giai đoạn thiết kế chạy `--val-only`.

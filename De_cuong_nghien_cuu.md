@@ -392,6 +392,7 @@ Chỉ một so sánh chính này được mở test. Các variant còn lại đ�
 17. **Quyết định 30/11 (chủ dự án) — V1 → V2 → mở test một lần:** train nốt 18 run V1 (khoá, không đổi); thiết kế V2 = contrastive nhận biết subject (SA-Con, `Huong_SOTA_Contrastive.md` §5) + nhãn biểu cảm giả xử lý mơ hồ (CONTEXT.md §3b, §6 mục 8–9), Tầng 2 giữ nguyên; **đăng ký thiết kế V2 vào đề cương trước khi train V2**; outer test chỉ mở **một lần cho mọi so sánh đã đăng ký của V1 và V2**. Lý do: mở test V1 rồi mới thiết kế V2 thì V2 là lần nhìn test thứ hai. Code V2 nằm ở `Contrastive_V2/`, import V1 nhưng không sửa V1, nên viết được trong lúc 18 run V1 còn chạy; chỉ train V2 sau khi đủ 18 run.
 18. **Đăng ký V2 (30/11):** §9. Chủ dự án chốt D1–D4: có `iat`, 3 seed, sampler lấy đều, không đăng ký track FMAE. Còn D5 (đối chiếu bảng nguyên mẫu) trước khi khoá; chưa train V2.
 19. **Khoá đăng ký V2 (30/11):** D5 xong: bảng nguyên mẫu dựng từ EMFACS/FACSAID (AU chính) và Du et al. 2014 Table 1 (AU phụ) theo quy tắc cố định; khác bản nháp ở Fear (26 thành chính), Happy (bỏ 26), Disgust (`{9, 15, 17} + {4}`). Từ đây mọi thay đổi ở §9 phải ghi ngày, lý do và công bố.
+20. **Code lõi V2 (30/11):** `Contrastive_V2/` cài đúng §9 (không sửa V1, nên 18 run V1 vẫn resume được). Các chi tiết §9 không nói rõ (seed của sampler C5, momentum encoder chạy chế độ train, IAT không ramp, ...) được ghi ở `Contrastive_V2/README.md`; không chi tiết nào đổi thiết kế đã khoá.
 
 
 ---
