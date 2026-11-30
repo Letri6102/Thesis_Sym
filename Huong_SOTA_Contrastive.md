@@ -251,6 +251,8 @@ Theo mô phỏng ở đề cương §6, hiệu ứng +1 điểm chỉ phát hi�
 
 ## 6. Thứ tự làm, khớp với quy tắc dự án
 
+> **Chủ dự án chốt 30/11 phương án sạch:** train nốt 18 run V1 → thiết kế và đăng ký V2 (SA-Con + nhãn biểu cảm giả xử lý mơ hồ, CONTEXT.md §3b) → train V2 → Tầng 2 chỉ val → mở test **một lần** cho mọi so sánh đã đăng ký của V1 và V2.
+
 1. **Bây giờ:** không đụng file bị hash; để 18 run chạy xong. Chạy cell N (chẩn đoán ở 5.3, đã có code) trên các run đã xong, sau cell L.
 2. **Chốt trước thiết kế V2 trong đề cương, trước khi mở test của 18 run:** variant, `h`, kích thước queue, quy tắc C5, sampler, số seed, quy tắc chọn checkpoint.
    - Lý do: nếu mở test cho V1 rồi mới thiết kế V2, thì V2 là lần nhìn test thứ hai.
