@@ -189,6 +189,7 @@ Quy tắc cho mọi cell:
 7. **Rò rỉ khi chọn cấu hình chung trên val (phát hiện 22/11): khoá cấu hình để không rò thêm; phần đã nhìn phải công bố (§6).**
    - Val fold 2 = SN008 (test fold 1), SN016 và SN032 (test fold 3). Gộp val 3 fold thì chạm 2/9, 2/9, 3/9 subject test của fold 1, 2, 3.
    - Không chọn cấu hình trên val fold 2 hay val gộp rồi áp cho mọi fold. Chọn checkpoint, ngưỡng, λ riêng trong từng fold thì sạch.
+9. **Sau khi đủ 18 run (chủ dự án chốt 30/11): sửa nhãn biểu cảm giả.** Kiểm 30/11: 57% số frame có AU hoà điểm, nhãn "Angry"/"Fear" gần như toàn bộ là tạo tác thứ tự cột; `M_AE` là bản dựng tay chưa đối chiếu supplementary. Trong 18 run giữ nguyên. Sau đó: ablation γ = 0 và `M_AE` xáo trộn, rồi nhãn giả xử lý mơ hồ (CONTEXT.md §3b, §6 mục 8–9). Mỗi variant định trước, chọn chỉ trên inner val, 9 run. Lý do thêm: mô hình hiện tại bám sát paper, cần phần mới rõ hơn cho phản biện.
 8. **CHẶN mở test** cho tới khi xong các mục sau:
    - đủ 18 run;
    - ~~code CI cho `full − baseline`~~ **XONG 22/11**: `stage2_decoder/contrast_ci.py` (test: `tests/test_contrast_ci.py`). Không đọc file test nào nếu chưa đủ 18 run đúng khoá; `--check-only` (cell H) không bao giờ đọc test. Test `test_lock_matches_code_and_cell_g` đỏ nghĩa là file bị hash đã đổi: không push.

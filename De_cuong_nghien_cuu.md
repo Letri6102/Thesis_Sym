@@ -382,6 +382,7 @@ Chỉ một so sánh chính này được mở test. Các variant còn lại đ�
     - đầu ra mới ở `MyDrive/Sym/stage2_v2/`.
 13. **Cập nhật 22/11 — pilot và D2:** pilot vẫn đạt đỉnh ở epoch 1; gói EMA + LR không có bằng chứng có lợi; phát hiện rò rỉ khi chọn cấu hình chung trên inner val (§6, §7).
 14. **Khoá cấu hình 22/11:** cấu hình pilot, chỉ `baseline` và `full`, 18 run. Khoá sau khi đã nhìn val fold 2, và pilot trượt 1/3 tiêu chí: cả hai điều này phải công bố. Trước khi mở test còn phải quyết dòng (b) refit; điều kiện 3 seed đã chốt (§6); CI cho `full − baseline` đã code xong.
+16. **Cập nhật 30/11 — nhãn biểu cảm giả:** 26,5% frame (57% frame có AU) hoà điểm khi tính `argmax(Y_a · M_AE)`; "Angry" và "Fear" gần như toàn bộ là tạo tác của thứ tự cột; `M_AE` chưa đối chiếu được với supplementary của paper. Giữ nguyên trong 18 run; sau đó chạy ablation γ = 0, `M_AE` xáo trộn, và nhãn giả xử lý mơ hồ (CONTEXT.md §3b, §6). Trong luận văn gọi là "nhãn biểu cảm giả theo nguyên mẫu FACS", không gọi là cảm xúc.
 15. **Cập nhật 23/11 — 18 run chuyển sang RTX 5090, xong 4/18:**
     - Cả 18 run (a) và refit train trên một máy, vì hash khởi tạo khác Colab do CPU. Pilot trên L4 không thuộc 18 run.
     - Seed 0, fold 1–2: khoá đúng, cặp khởi tạo đúng.

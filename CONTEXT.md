@@ -90,6 +90,17 @@ Trên BP4D (ngoài phạm vi luận văn): 65.3 với ResNet-50, 64.8 với Swin
 | `L_we`: "multi-label softmax" (Eq. 4) | BCE (`expr_loss = legacy_bce`) | khác loss |
 | Không nói về augmentation | `strong_train_aug` (từ 21/11, `runs_aug1`) | |
 | Không thấy val | inner val 3 subject (`splits_v2`), chọn checkpoint trên val | giao thức chặt hơn |
+| `M_AE` theo FACS, danh sách quan hệ chính/phụ nằm ở supplementary | bản dựng tay (`Contrastive_V1/matricMAE.py`), **chưa đối chiếu** với supplementary; vài ô lệch nguyên mẫu FACS (§3b) | cần supplementary của paper |
+
+### 3b. Nhãn biểu cảm giả (kiểm 30/11 trên nhãn gốc, 130.814 frame)
+
+- Công thức giống paper: `k_e = argmax(Y_a · M_AE)`; frame không có AU nào gán Neutral. Nhãn giả là hàm của nhãn AU, không mang thông tin cảm xúc mới. DISFA không có nhãn cảm xúc, nên **không chứng minh được nhãn này là cảm xúc thật**; chỉ đo được nó có giúp AU hay không.
+- Phân bố: Neutral 53,7%, Fear 13,8%, Happy 13,4%, Angry 12,1%, Surprise 5,8%, Disgust 0,8%, Sad 0,4%.
+- **26,5% tổng số frame (57,3% số frame có AU) hoà điểm**; argmax chọn cột đứng trước. Toàn bộ 12,1% "Angry" và 13,2/13,8% "Fear" đến từ phá hoà theo thứ tự cột ("Angry" ≈ chỉ AU4, "Fear" ≈ chỉ AU25 hoặc AU1+AU2). Hai lớp này là nhãn tạo tác.
+- Ô lệch so với nguyên mẫu FACS thường dùng (vui 6+12, buồn 1+4+15, ngạc nhiên 1+2+5+26, sợ 1+2+4+5+7+20+26, giận 4+5+7+23, ghê tởm 9+15+16): Fear để AU4, AU26 ở mức phụ; Happy để AU25 ở mức chính; Angry có AU1, AU2 phụ; Surprise có AU6, AU12 phụ; Disgust có AU12 phụ.
+- DISFA còn nhãn AU5, AU15, AU17, AU20 (chưa dùng): có mặt ở 16,6% số frame hoà, nên chỉ gỡ được một phần.
+- Ảnh hưởng: `L_we` có ở cả `baseline` và `full` nên không làm lệch `full − baseline`; loss contrastive chéo (chỉ `full`) dùng thẳng hàng của `M_AE`, không qua argmax, nên không bị lỗi hoà nhưng chịu ảnh hưởng của ô sai. Stage 2–3 không dùng cảm xúc.
+- **Quyết định 30/11 (chủ dự án): giữ nguyên trong 18 run** (file bị hash, cùng công thức paper); sửa sau khi đủ 18 run, xem §6 mục 8–9.
 
 ---
 
@@ -152,4 +163,6 @@ Ràng buộc chung:
 | 5 | 1 | Swin-B | backbone tốt nhất của paper | gấp khoảng 2 lần GPU | chỉ so với 64.5 |
 | 6 | 2 | Ngưỡng C1 có giới hạn (lưới hẹp, hoặc co về 0.5) | C1 thắng lớn trên val nhưng dễ quá khớp 3 subject | CPU | đo lại sau pilot |
 | 7 | 3 (tuỳ chọn) | Tinh chỉnh bằng loss luật chính xác: `w·p_i·p_j` cho loại trừ, `w·p_i·(1 − p_j)` cho kéo theo, dùng luật rút từ dữ liệu | thay EKR/GCN bằng ràng buộc chính xác, khả vi; cho Q2b một con số đo được mà không phải sửa GCN cũ | 1 lần chạy ngắn mỗi fold | đề xuất |
+| 8 | 1 | Nhãn biểu cảm giả xử lý mơ hồ: lớp hoà chia đều xác suất; frame không khớp nguyên mẫu nào bị loại khỏi `L_we`; `M_AE` sửa theo nguyên mẫu FACS; tính nhãn giả bằng cả 12 AU của DISFA (8 AU đánh giá giữ nguyên) | §3b: 57% frame có AU bị hoà, "Angry"/"Fear" là tạo tác | variant mới, sửa file bị hash | **làm sau 18 run** (chốt 30/11); cũng là phần mới so với paper |
+| 9 | 1 | Ablation: γ = 0 (bỏ `L_we`, khớp mốc 61.2 của paper) và `M_AE` xáo trộn cho loss chéo | đo tác vụ cảm xúc và tri thức `M_AE` có giúp thật không | 9 run mỗi variant | **làm sau 18 run** (chốt 30/11) |
 | ✗ | — | Làm mượt theo thời gian, chuẩn hoá theo từng người, khởi tạo từ BP4D | paper chỉ so với phương pháp ảnh tĩnh, không dùng dữ liệu thêm | — | **không làm** |
