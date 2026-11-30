@@ -138,6 +138,11 @@ def test_real_refit_through_wrapper(tmp_path):
     real = dict(small, env={k: importlib.metadata.version(k) for k in small["env"]}, source=LOCK_V2["source"])
     real["common"] = dict(real["common"], pretrained=False)
     assert RV.finish(job, real)["E"] == 1 and (out / "refit.json").exists()
+    from refit.test_eval import evaluate_refit                       # dòng (b): evaluate test last.pt của refit V2
+    with redirect_stdout(io.StringIO()):
+        mt = evaluate_refit(out, root, job["manifest"], batch_size=4, workers=0, device="cpu")
+    assert mt["refit"] is True and mt["selected_epoch"] == 1 and mt["split"] == "test" and mt["config"]["protocol"] == "V2"
+    assert (out / "evaluation" / "test_predictions.npz").exists()
 
 
 # ---------------------------------------------------------------- CI V2

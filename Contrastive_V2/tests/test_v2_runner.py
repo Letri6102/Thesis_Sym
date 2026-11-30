@@ -229,6 +229,6 @@ def test_v2_colab_notebook_matches_cells():
     code = ["".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code"]
     md = (REPO / "COLAB_CELLS.md").read_text(encoding="utf-8")
     assert "IMAGES   = True" in code[0]
-    assert [c.split(":")[0] for c in code[1:]] == ["# ==== Cell I2", "# ==== Cell V", "# ==== Cell M2"]
+    assert [c.split(":")[0] for c in code[1:]] == ["# ==== Cell I2", "# ==== Cell V", "# ==== Cell L2", "# ==== Cell M2"]
     assert all(c in md for c in code[1:])
     assert "train_v2_run.py" in code[2] and "'manifest'" in code[2]

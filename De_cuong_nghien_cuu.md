@@ -393,6 +393,7 @@ Chỉ một so sánh chính này được mở test. Các variant còn lại đ�
 18. **Đăng ký V2 (30/11):** §9. Chủ dự án chốt D1–D4: có `iat`, 3 seed, sampler lấy đều, không đăng ký track FMAE. Còn D5 (đối chiếu bảng nguyên mẫu) trước khi khoá; chưa train V2.
 19. **Khoá đăng ký V2 (30/11):** D5 xong: bảng nguyên mẫu dựng từ EMFACS/FACSAID (AU chính) và Du et al. 2014 Table 1 (AU phụ) theo quy tắc cố định; khác bản nháp ở Fear (26 thành chính), Happy (bỏ 26), Disgust (`{9, 15, 17} + {4}`). Từ đây mọi thay đổi ở §9 phải ghi ngày, lý do và công bố.
 20. **Code lõi V2 (30/11):** `Contrastive_V2/` cài đúng §9 (không sửa V1, nên 18 run V1 vẫn resume được). Các chi tiết §9 không nói rõ (seed của sampler C5, momentum encoder chạy chế độ train, IAT không ramp, ...) được ghi ở `Contrastive_V2/README.md`; không chi tiết nào đổi thiết kế đã khoá.
+21. **Mở test và dòng (b) (code 1/12):** cell T là lần mở test duy nhất cho V1 + V2, tự kiểm đủ run đúng khoá trước khi đọc file test. Tầng 2 của refit không chọn lại gì (refit không còn val sạch): λ của từng nhánh, ngưỡng C1 và bảng luật lấy nguyên từ run (a) cùng variant/fold/seed. Bảng luật vì thế rút trên fit (15 subject), không rút lại trên 18 subject. Chỉ dòng (b) đặt cạnh 63.0.
 
 
 ---

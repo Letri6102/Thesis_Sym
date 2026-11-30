@@ -64,7 +64,8 @@ Evaluate và Tầng 2 dùng nguyên công cụ của V1: `train_contrastive.py e
 - **Refit (dòng b):** `refit_v2/run.py` (ngoài file bị hash). `base2` và `sacon` train lại trên đủ 18 subject, dừng sau epoch E mà run (a) chọn, model `last.pt`. Manifest gộp dùng đúng `refit.run.derive` của V1; manifest V2 refit thêm nhãn 4 AU cho cả frame val cũ. Hash của cả hai nằm trong khoá V2 (tái tạo ở local 1/12). Runner: `train_v2_run.py refit` (cell V với `REFIT = True`, `train_v2.bat` chạy sau train). Zip `v2refit_*` chỉ được nhận khi run (a) tương ứng đã có và E trùng.
 - **CI:** `python -m v2lock.ci --runs <Sym>/runs_v2 --check-only | --output <Sym>/contrast_ci_v2/summary.json [--runs-v1 <Sym>/runs_aug1]`. P1 `sacon − base2` có phán quyết (cùng quy tắc và hàm bootstrap với V1); S1–S3 chỉ báo Δ và CI; S4 so với `full` của V1 chỉ mô tả. Không đọc test khi chưa đủ 45 run đúng khoá và đủ 45 bộ dự đoán test.
 
-## Còn thiếu trước khi mở test (chung với V1)
+## Tầng 2 chỉ val và mở test (xong 1/12, chung với V1)
 
-1. Cell mở test duy nhất cho V1 + V2: evaluate test cho run (a) và `last.pt` của refit, Tầng 2 trên test, `contrast_ci` (V1) và `v2lock.ci` (V2).
-2. Tầng 2 trên refit dùng λ và ngưỡng C1 lấy từ run (a) tương ứng (`stage2_decoder` chưa hỗ trợ λ cố định; thiếu cả ở V1).
+- **Cell L2:** evaluate val + Tầng 2 chỉ val cho 5 variant V2 → `MyDrive/Sym/stage2_v2_v2/`. Lệnh evaluate là của V1 (`train_contrastive.py evaluate`), vì checkpoint V2 cùng cấu trúc detector và `manifest_hash` là của `splits_v2`.
+- **Cell T** (`Contrastive_V1/stage2_decoder/open_test.py`, notebook `notebooks/Mo_test.ipynb`): lần mở test duy nhất cho V1 + V2. `OPEN_TEST = False` chỉ kiểm điều kiện; `True` thì ghi `TEST_OPENED.json`, chạy dòng (a) (`run_all` có test), hai CI (`contrast_ci`, `v2lock.ci`), dòng (b) và báo cáo `reports/test_opening.json`.
+- **Dòng (b):** `Contrastive_V1/refit/test_eval.py` evaluate test `last.pt` (kiểm dừng đúng E, manifest refit đúng bản đã train); `Contrastive_V1/stage2_decoder/decode_fixed.py` decode với λ, ngưỡng C1 và bảng luật lấy nguyên từ `decode_summary.json` của run (a) cùng variant/fold/seed. Manifest refit V1 và V2 là cùng một file (`<DATA>/refit_v2/manifests`, cell T sinh lại bằng `train_v2_run.py manifest`).

@@ -906,7 +906,7 @@ Có sẵn dạng notebook: [notebooks/Train_V2_Colab.ipynb](notebooks/Train_V2_C
 - Cell V sinh `splits_v2_v2` (và manifest refit `refit_v2/` cho dòng (b)) từ `splits_v2` + nhãn gốc `DISFA/ActionUnit_Labels`, kiểm trùng khoá V2 từng byte; rồi `SMOKE = True` để chạy thử 1 epoch `base2` + `sacon`, hoặc train cả 45 run (5 variant × 3 fold × 3 seed). Run ở `MyDrive/Sym/runs_v2/`; `REFIT = True` thì refit `base2` + `sacon` (18 run ngắn, dừng ở epoch E của run (a), model `last.pt`) vào `MyDrive/Sym/runs_refit_v2/`.
 - Quy tắc như V1: run dở resume được ở máy nào cùng khoá; mọi variant cùng fold/seed phải cùng hash khởi tạo; bản nhận chỉ thay bản đang có khi nối tiếp.
 - Zip V2 (`v2_*`, `partial_v2_*`, `v2stubs_*`) dùng chung thư mục `upload/` và `handoff/` với V1; cell I bỏ qua zip V2, cell I2 bỏ qua zip V1.
-- Evaluate và Tầng 2: dùng nguyên cell L với `--runs runs_v2` và các variant V2 (sẽ viết cùng cell mở test).
+- Cell L2: evaluate val + Tầng 2 **chỉ val** cho 5 variant V2 (`MyDrive/Sym/stage2_v2_v2/`), như cell L của V1; chạy lại khi có thêm run. Đề cương §7 mục 8 cần bước này cho mọi variant trước khi mở test. Số chỉ để xem chiều hướng, không báo cáo.
 
 ```python
 # ==== Cell I2: nhận run V2 từ máy 5090 (MyDrive/Sym/upload: v2_*, partial_v2_*) — kiểm khoá V2, dòng lịch sử, cặp ====
@@ -949,6 +949,28 @@ run_logged(runner + ['progress', '--out', SYM], 'v2_progress')
 ```
 
 ```python
+# ==== Cell L2: V2 — evaluate val → Tầng 2 CHỈ VAL cho 5 variant → bảng trung bình. KHÔNG đụng test ====
+if not os.path.isdir('/content/drive/MyDrive'):            # cell I/M tháo Drive ở cuối: mount lại
+    drive.mount('/content/drive')
+assert str(DATA).startswith('/content/'), 'evaluate val cần ảnh trong /content: chạy Setup với IMAGES = True'
+import numpy as np
+STAGE2_V2 = SYM / 'stage2_v2_v2'
+V2_VARIANTS = ['base2', 'sacon', 'base2_argmax', 'base2_noexpr', 'iat']
+run_logged([sys.executable, '-u', '-m', 'stage2_decoder.run_all', '--runs', SYM / 'runs_v2', '--splits', SPLITS,
+            '--data-root', DATA, '--output', STAGE2_V2, '--variants', *V2_VARIANTS,
+            '--folds', 1, 2, 3, '--seeds', 0, 1, 2, '--val-only'], 'v2_stage2_val')
+print('VAL macro-F1 (%) trung bình các run đã có — λ và ngưỡng chọn trên chính val: chỉ xem chiều hướng,'
+      ' KHÔNG báo cáo, không so với 63.0')
+for v in V2_VARIANTS:
+    rows = [json.loads(f.read_text(encoding='utf-8'))
+            for f in sorted((STAGE2_V2 / 'results' / v).glob('fold*/seed*/decode_val.json'))]
+    if rows:
+        c0, r0 = (100 * np.mean([r['methods'][m]['val_f1'] for r in rows]) for m in ('C0', 'R0'))
+        print(f'  {v:<13} {len(rows):>2}/9 run   C0 {c0:6.2f}   R0 {r0:6.2f}   R0 − C0 {r0 - c0:+.2f}', flush=True)
+drive.flush_and_unmount()
+```
+
+```python
 # ==== Cell M2: bàn giao V2 cho máy 5090 — partial_v2_* + v2stubs_* vào MyDrive/Sym/handoff ====
 # Dừng cell V trước. Run V2 dở được đánh dấu HANDED_OFF trên Drive: Colab không train tiếp cho tới khi nhận bản mới về (cell I2).
 if not os.path.isdir('/content/drive/MyDrive'):            # cell I/M tháo Drive ở cuối: mount lại
@@ -964,6 +986,40 @@ V2R.PC.send(out=SYM, dest=OUT_DIR, complete='stub', lock=V2R.LOCK_V2, work=Path(
             old_session_dead=STOPPED_HERE, to='máy 5090', proto=V2R.PROTO_V2)
 print('Tải các file trên trong MyDrive/Sym/handoff về máy cá nhân, chép vào D:\\LVTS_TriLe\\nhan trên máy 5090,'
       ' rồi chạy pc\\windows\\train_v2.bat (tự nhận trước khi train).', flush=True)
+drive.flush_and_unmount()
+```
+
+---
+
+## T. Mở outer test — MỘT LẦN DUY NHẤT cho V1 + V2 (GPU, sau Setup với `IMAGES = True`)
+
+Có sẵn dạng notebook: [notebooks/Mo_test.ipynb](notebooks/Mo_test.ipynb) (Setup → T). Code: `Contrastive_V1/stage2_decoder/open_test.py`.
+- **Chỉ đặt `OPEN_TEST = True` khi chủ dự án đã quyết định mở test** (CLAUDE.md §6: V1 → V2 → mở test một lần). Mặc định `OPEN_TEST = False`: chỉ kiểm đủ điều kiện, không đọc file test nào.
+- Điều kiện (thiếu là dừng, chưa đọc test): 18 run V1 + 18 refit V1, 45 run V2 + 18 refit V2, đúng khoá; mỗi refit dừng đúng ở epoch E và làm từ lịch sử hiện tại của run (a); manifest `splits_v2` và manifest refit trùng khoá (cell sinh lại manifest bằng `train_v2_run.py manifest`).
+- Mở test: ghi `MyDrive/Sym/TEST_OPENED.json` (một lần, có commit). Rồi:
+  1. dòng (a): evaluate val + test bằng `best.pt`, Tầng 2, summarize — V1 → `stage2_v2/`, V2 → `stage2_v2_v2/`;
+  2. CI Tầng 1: `contrast_ci/summary.json` (V1 `full − baseline`) và `contrast_ci_v2/summary.json` (V2: P1 `sacon − base2` có phán quyết, S1–S4 chỉ mô tả); mỗi file ghi một lần, không ghi đè;
+  3. dòng (b): evaluate test `last.pt` của refit (`refit/test_eval.py`), Tầng 2 với λ, ngưỡng C1 và bảng luật lấy nguyên từ run (a) cùng variant/fold/seed (`stage2_decoder/decode_fixed.py`), summarize → `stage2_v2*/results_refit/`, `summary_refit.json`;
+  4. báo cáo `MyDrive/Sym/reports/test_opening.json`: C0 / R0 của dòng (a) và (b), hai phán quyết CI. Chỉ dòng (b) đặt cạnh 63.0.
+- Bị ngắt giữa chừng thì chạy lại cell: mọi bước bỏ qua phần đã có, dấu mở test không bị ghi lại.
+- Thời gian: khoảng 2–3 phút mỗi lần evaluate (63 run (a) × val + test, 36 refit × test), cỡ 4–6 giờ trên L4.
+
+```python
+# ==== Cell T: MỞ OUTER TEST — MỘT LẦN DUY NHẤT cho V1 + V2 (CLAUDE.md §6). OPEN_TEST = False chỉ kiểm, không đọc test ====
+if not os.path.isdir('/content/drive/MyDrive'):            # cell I/M tháo Drive ở cuối: mount lại
+    drive.mount('/content/drive')
+assert str(DATA).startswith('/content/'), 'evaluate cần ảnh trong /content: chạy Setup với IMAGES = True'
+OPEN_TEST = False                # True: MỞ TEST (không quay lại được). Chỉ đặt khi chủ dự án đã quyết định
+shutil.copytree(SPLITS, DATA / 'splits_v2', dirs_exist_ok=True)     # kiểm hash khoá
+LABELS = Path('/content/ActionUnit_Labels')                         # nhãn gốc 12 AU, cho manifest V2 + refit
+if not LABELS.exists():
+    subprocess.run(['cp', '-r', str(SYM / 'DISFA' / 'ActionUnit_Labels'), str(LABELS)], check=True, timeout=1800)
+run_logged([sys.executable, '-u', REPO / 'pc' / 'train_v2_run.py', 'manifest', '--data', DATA, '--labels', LABELS],
+           'mo_test_manifest')
+commit = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=REPO, capture_output=True, text=True).stdout.strip()
+cmd = [sys.executable, '-u', '-m', 'stage2_decoder.open_test', '--sym', SYM, '--data', DATA, '--commit', commit]
+run_logged(cmd + ([] if OPEN_TEST else ['--check-only']), 'mo_test' if OPEN_TEST else 'mo_test_kiem')
+print('Đang chờ Drive đồng bộ...', flush=True)
 drive.flush_and_unmount()
 ```
 
