@@ -391,13 +391,14 @@ Chỉ một so sánh chính này được mở test. Các variant còn lại đ�
 16. **Cập nhật 30/11 — nhãn biểu cảm giả:** 26,5% frame (57% frame có AU) hoà điểm khi tính `argmax(Y_a · M_AE)`; "Angry" và "Fear" gần như toàn bộ là tạo tác của thứ tự cột; `M_AE` chưa đối chiếu được với supplementary của paper. Giữ nguyên trong 18 run; sau đó chạy ablation γ = 0, `M_AE` xáo trộn, và nhãn giả xử lý mơ hồ (CONTEXT.md §3b, §6). Trong luận văn gọi là "nhãn biểu cảm giả theo nguyên mẫu FACS", không gọi là cảm xúc.
 17. **Quyết định 30/11 (chủ dự án) — V1 → V2 → mở test một lần:** train nốt 18 run V1 (khoá, không đổi); thiết kế V2 = contrastive nhận biết subject (SA-Con, `Huong_SOTA_Contrastive.md` §5) + nhãn biểu cảm giả xử lý mơ hồ (CONTEXT.md §3b, §6 mục 8–9), Tầng 2 giữ nguyên; **đăng ký thiết kế V2 vào đề cương trước khi train V2**; outer test chỉ mở **một lần cho mọi so sánh đã đăng ký của V1 và V2**. Lý do: mở test V1 rồi mới thiết kế V2 thì V2 là lần nhìn test thứ hai. Code V2 nằm ở `Contrastive_V2/`, import V1 nhưng không sửa V1, nên viết được trong lúc 18 run V1 còn chạy; chỉ train V2 sau khi đủ 18 run.
 18. **Đăng ký V2 (30/11):** §9. Chủ dự án chốt D1–D4: có `iat`, 3 seed, sampler lấy đều, không đăng ký track FMAE. Còn D5 (đối chiếu bảng nguyên mẫu) trước khi khoá; chưa train V2.
+19. **Khoá đăng ký V2 (30/11):** D5 xong: bảng nguyên mẫu dựng từ EMFACS/FACSAID (AU chính) và Du et al. 2014 Table 1 (AU phụ) theo quy tắc cố định; khác bản nháp ở Fear (26 thành chính), Happy (bỏ 26), Disgust (`{9, 15, 17} + {4}`). Từ đây mọi thay đổi ở §9 phải ghi ngày, lý do và công bố.
 
 
 ---
 
-## 9. Đăng ký thiết kế V2 — chốt D1–D4 ngày 30/11, còn D5 trước khi khoá
+## 9. Đăng ký thiết kế V2 — KHOÁ 30/11
 
-**Trạng thái.** Chủ dự án chốt D1–D4 ngày 30/11 (§9.9). Còn D5 (đối chiếu bảng nguyên mẫu); D6 theo đề xuất. Bản đăng ký khoá khi D5 xong; ngày khoá ghi vào dòng này. Sau khi chốt:
+**Trạng thái: KHOÁ ngày 30/11/2026.** Chủ dự án chốt D1–D4; D5 xong cùng ngày (bảng nguyên mẫu dựng từ nguồn, §9.3); D6 theo đề xuất. Sau khi chốt:
 - không sửa nội dung; mọi thay đổi phải ghi thêm bên dưới, kèm ngày, lý do, và phải công bố trong luận văn;
 - không xem kết quả test nào trước khi mọi run đăng ký ở đây xong và Tầng 2 chạy xong trên val;
 - outer test mở **một lần** cho mọi so sánh đã đăng ký của V1 (§6) và V2 (§9.6).
@@ -426,25 +427,32 @@ Dữ liệu và nhãn 8 AU đánh giá; 3 fold gốc; inner val `splits_v2`; Res
 
 1. **Sampler P×K theo subject:** mỗi batch 32 = 4 subject × 8 frame. Subject chọn ngẫu nhiên không lặp trong batch; frame trong subject lấy **đều** (D3, chốt 30/11). Một epoch có cùng số batch như V1 (`⌈N_fit / 32⌉`), nên 20 epoch so được với V1.
 2. **Dataset trả thêm subject id** và nhãn của 4 AU DISFA chưa dùng (AU5, AU15, AU17, AU20). 4 AU này chỉ dùng để tạo nhãn giả, chỉ đọc trên frame **fit**; 8 AU đánh giá không đổi.
-3. **Nhãn biểu cảm giả mới** (trừ `base2_argmax`, giữ quy tắc V1). 6 biểu cảm + Neutral; nguyên mẫu theo FACS (bảng phải đối chiếu lại FACS Investigator's Guide trước khi chốt, D5):
+3. **Nhãn biểu cảm giả mới** (trừ `base2_argmax`, giữ quy tắc V1). 6 biểu cảm + Neutral. Bảng nguyên mẫu **dựng hoàn toàn từ hai nguồn, theo một quy tắc cố định** (D5, 30/11), không chỉnh tay từng ô:
+   - **AU chính `P_e`** = nguyên mẫu EMFACS/FACSAID của biểu cảm e, giữ các AU DISFA có nhãn (12 AU: 1, 2, 4, 5, 6, 9, 12, 15, 17, 20, 25, 26). Nguồn: bảng EMFACS/FACSAID (Ekman; bản chép ở Wikipedia "Facial Action Coding System", mục EMFACS): vui 6+12, buồn 1+4+15, ngạc nhiên 1+2+5B+26, sợ 1+2+4+5+7+20+26, giận 4+5+7+23, ghê tởm 9+15+17.
+   - **AU phụ `S_e`** = các AU (nguyên mẫu hoặc biến thể) của e trong Du, Tao & Martinez, PNAS 2014, Table 1 (đo trên 230 người), giữ AU DISFA, bỏ những AU đã ở `P_e`.
 
-   | Biểu cảm | AU chính `P_e` | AU phụ `S_e` |
-   |---|---|---|
-   | Angry | 4, 5 | 17 |
-   | Fear | 1, 2, 4, 5, 20 | 25, 26 |
-   | Happy | 6, 12 | 25, 26 |
-   | Sad | 1, 4, 15 | 6, 17 |
-   | Surprise | 1, 2, 5, 26 | 25 |
-   | Disgust | 9 | 15, 17 |
+   | Biểu cảm | AU chính `P_e` | AU phụ `S_e` | Ghi chú |
+   |---|---|---|---|
+   | Angry | 4, 5 | 17 | EMFACS có 7, 23; Du có 7, 10, 23, 24: không có nhãn trong DISFA |
+   | Fear | 1, 2, 4, 5, 20, 26 | 25 | EMFACS có 7 |
+   | Happy | 6, 12 | 25 | |
+   | Sad | 1, 4, 15 | 6, 17 | Du có 11 |
+   | Surprise | 1, 2, 5, 26 | 25 | |
+   | Disgust | 9, 15, 17 | 4 | Du có 10, 24. **Nguồn lệch nhau:** một nguồn thứ cấp (open_dbm) ghi 9+15+16; chọn bản FACSAID vì có trích nguồn gốc |
 
-   Quy tắc, với `A` là tập AU đang bật trong 12 AU:
+   So với bản nháp: Fear chuyển 26 từ phụ sang chính; Happy bỏ 26 khỏi phụ; Disgust đổi từ `{9} + {15, 17}` thành `{9, 15, 17} + {4}`.
+
+   Quy tắc gán nhãn, với `A` là tập AU đang bật trong 12 AU (không đổi so với bản nháp):
    - `A` rỗng → Neutral (one-hot).
    - Độ phủ chính `c_e = |P_e ∩ A| / |P_e|`; điểm `s_e = c_e + 0.25 · |S_e ∩ A| / |S_e|`.
    - Nếu `max_e c_e < 0.5` → frame **mơ hồ, không tính `L_we`** (không ép nhãn).
    - Ngược lại → nhãn mềm chia đều cho các biểu cảm có `s_e` bằng max (hoà thì chia đều, không theo thứ tự cột).
    - `L_we` là BCE như V1, trên nhãn mềm; trung bình trên các frame không bị loại.
 
-   Xem trước trên nhãn gốc (130.814 frame, chỉ mô tả, không dùng để chọn gì): Neutral 51.1%, bị loại 16.5%, có nhãn 32.4%, trong đó chỉ 2.6% hoà (quy tắc V1: 57%). Ví dụ: AU1+2 → Surprise (V1: Fear do thứ tự cột), AU4+9 → Disgust (V1: Angry), chỉ AU25 → loại (V1: Fear). Điểm yếu còn lại: chỉ AU4 → Angry (AU4 cũng xuất hiện khi tập trung).
+   Xem trước trên nhãn gốc (130.814 frame, chỉ mô tả, không dùng để chọn gì): Neutral 51.1%, bị loại 17.0%, có nhãn 31.9%, trong đó 2.3% hoà (quy tắc V1: 57%). Phân bố phần có nhãn: Happy 14.4%, Angry 9.6%, Surprise 2.6%, Disgust 2.6%, Sad 1.8%, Fear 0.9%.
+   - Ví dụ: AU1+2 → Surprise (V1: Fear do thứ tự cột); AU4+9 → Disgust (V1: Angry); chỉ AU25 → loại (V1: Fear); AU1+4 → Sad.
+   - Hệ quả của nguồn, giữ nguyên và công bố: chỉ AU4 → Angry (AU4 cũng xuất hiện khi tập trung); chỉ AU9 → loại (độ phủ 1/3); AU15+17 → Disgust.
+   - Phân tích độ nhạy (mô tả): nếu Disgust = 9+15 thì bị loại 15.7%, hoà 3.7%, chỉ AU9 và chỉ AU15 → Disgust.
 
 ### 9.4 SA-Con (chỉ ở `sacon`)
 
@@ -498,7 +506,7 @@ Chạy `Contrastive_V1/diagnostics/` (cell N) cho mọi run V2, chỉ trên fit/
 | D2 | Cặp chính `base2`/`sacon` dùng 3 hay 5 seed? | **3 seed** (chốt 30/11), giữ quy tắc đã mô phỏng |
 | D3 | Frame trong mỗi subject lấy đều hay nghịch tần suất AU? | **Lấy đều** (chốt 30/11): `L_wa` đã cân theo tần suất |
 | D4 | Track backbone khuôn mặt (FMAE ViT-B)? | **Không đăng ký lần này** (chốt 30/11). Nếu làm sau khi mở test thì phải công bố là thiết kế sau khi đã thấy test |
-| D5 | Bảng nguyên mẫu ở §9.3 | **Chưa xong:** đối chiếu FACS Investigator's Guide (và supplementary của SymGraphAU nếu xin được) trước khi khoá |
+| D5 | Bảng nguyên mẫu ở §9.3 | **Xong 30/11:** dựng từ EMFACS/FACSAID (chính) và Du et al. 2014 Table 1 (phụ) theo quy tắc cố định. Chưa có FACS Investigator's Guide bản gốc và supplementary của SymGraphAU; nguồn lệch nhau ở Disgust được ghi kèm phân tích độ nhạy |
 | D6 | Giữ cả hai ablation `base2_argmax` và `base2_noexpr`? | Giữ cả hai (theo đề xuất; đổi được trước khi khoá) |
 
 ### 9.10 Không thuộc lần đăng ký này
