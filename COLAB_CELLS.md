@@ -1201,6 +1201,7 @@ sys.path.insert(0, str(REPO / 'pc'))
 from stage2_decoder.contrast_ci import LOCK
 import train_18_run as PC
 print('SYM =', SYM)
+LOGS.mkdir(parents=True, exist_ok=True)                    # MyDrive/Sym riêng của nick phụ (cell N2) chưa có logs/
 probe = LOGS / f'.write_probe_{time.strftime("%Y%m%d_%H%M%S")}'
 probe.write_text('ok'); assert probe.read_text() == 'ok'; probe.unlink()
 print('Ghi được vào Sym')
