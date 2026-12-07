@@ -25,7 +25,9 @@ REPO_URL = 'https://github.com/Letri6102/Thesis_Sym.git'
 BRANCH   = 'main'                      # nhánh stage1-ema-valchecks đã merge vào main (21/11)
 REPO     = Path('/content/Thesis_Sym')
 CODE     = REPO / 'Contrastive_V1'
-SYM      = Path('/content/drive/MyDrive/Sym')
+SYM      = next((p for p in (Path('/content/drive/MyDrive/Sym'), Path('/content/drive/MyDrive/Code/Sym'))  # nick chính / nick phụ (lối tắt tới thư mục share)
+           if (p / 'splits_v2').is_dir()), None)
+assert SYM, 'Không thấy Sym: ở nick phụ, thêm lối tắt của thư mục Sym được share vào MyDrive/Code/Sym'
 SPLITS   = SYM / 'splits_v2'           # manifest mới; splits/ cũ chỉ cho runs_retry1
 RUNS     = SYM / 'runs_aug1'           # run mới với strong_train_aug
 LOGS     = SYM / 'logs'
@@ -135,7 +137,9 @@ from google.colab import drive
 if not os.path.isdir('/content/drive/MyDrive'):
     drive.mount('/content/drive')
 
-SYM   = Path('/content/drive/MyDrive/Sym')
+SYM   = next((p for p in (Path('/content/drive/MyDrive/Sym'), Path('/content/drive/MyDrive/Code/Sym'))  # nick chính / nick phụ (lối tắt tới thư mục share)
+        if (p / 'splits_v2').is_dir()), None)
+assert SYM, 'Không thấy Sym: ở nick phụ, thêm lối tắt của thư mục Sym được share vào MyDrive/Code/Sym'
 SRC   = SYM / 'DISFA' / 'img'
 OUT   = SYM / 'DISFA_img'                    # SNxxx.tar + SNxxx.json (dấu đã xong) + DONE.json
 LOCAL = Path('/content/shards')
@@ -337,7 +341,9 @@ from pathlib import Path
 from google.colab import drive
 if not os.path.isdir('/content/drive/MyDrive'):
     drive.mount('/content/drive')
-SYM = Path('/content/drive/MyDrive/Sym')
+SYM = next((p for p in (Path('/content/drive/MyDrive/Sym'), Path('/content/drive/MyDrive/Code/Sym'))  # nick chính / nick phụ (lối tắt tới thư mục share)
+      if (p / 'splits_v2').is_dir()), None)
+assert SYM, 'Không thấy Sym: ở nick phụ, thêm lối tắt của thư mục Sym được share vào MyDrive/Code/Sym'
 AU = [1, 2, 4, 6, 9, 12, 25, 26]
 def points(h, end_only=False):
     return [(c['progress'], c['val']) for r in h
@@ -505,7 +511,9 @@ from google.colab import drive, files
 
 if not os.path.isdir('/content/drive/MyDrive'):
     drive.mount('/content/drive')
-SYM    = Path('/content/drive/MyDrive/Sym')
+SYM    = next((p for p in (Path('/content/drive/MyDrive/Sym'), Path('/content/drive/MyDrive/Code/Sym'))  # nick chính / nick phụ (lối tắt tới thư mục share)
+         if (p / 'splits_v2').is_dir()), None)
+assert SYM, 'Không thấy Sym: ở nick phụ, thêm lối tắt của thư mục Sym được share vào MyDrive/Code/Sym'
 AU     = [1, 2, 4, 6, 9, 12, 25, 26]
 VN     = timezone(timedelta(hours=7))
 NOW    = datetime.now(VN)
@@ -1024,6 +1032,34 @@ drive.flush_and_unmount()
 ```
 
 ---
+
+## S. Train tiếp từ nick Google phụ (7/12) — CPU được, chạy sau Setup
+
+Nick chính share thư mục `MyDrive/Sym` cho nick phụ (quyền **Người chỉnh sửa**). Ở nick phụ: Drive → Được chia sẻ với tôi → chuột phải `Sym` → Sắp xếp → **Thêm lối tắt** → `Drive của tôi/Code`. Colab chỉ thấy thư mục share qua lối tắt; Setup tự nhận `MyDrive/Sym` hoặc `MyDrive/Code/Sym`. Secret `GH_TOKEN` gắn theo nick: thêm lại ở nick phụ (cùng token được). Kết quả ghi thẳng vào thư mục gốc trên Drive nick chính, không cần đồng bộ riêng; runner, khoá và resume không phụ thuộc đường dẫn hay nick.
+
+- Tắt hẳn phiên Colab ở nick chính trước (Runtime → Ngắt kết nối và xoá runtime). Cell G2 tự chặn nếu log mới ghi dưới 15 phút.
+- File nick phụ tạo ra thuộc nick phụ và **tính vào dung lượng nick phụ**, dù nằm trong thư mục của nick chính. Không xoá nick phụ hay file đó trước khi chép hoặc chuyển quyền sở hữu sang nick chính.
+
+```python
+# ==== Cell S: kiểm thư mục Sym trước khi train ở nick khác ====
+sys.path.insert(0, str(REPO / 'pc'))
+from stage2_decoder.contrast_ci import LOCK
+import train_18_run as PC
+print('SYM =', SYM)
+probe = LOGS / f'.write_probe_{time.strftime("%Y%m%d_%H%M%S")}'
+probe.write_text('ok'); assert probe.read_text() == 'ok'; probe.unlink()
+print('Ghi được vào Sym')
+logs = sorted(LOGS.glob('*.log'), key=lambda p: p.stat().st_mtime)
+if logs:
+    age = (time.time() - logs[-1].stat().st_mtime) / 60
+    print(f'Log mới nhất: {logs[-1].name}, {age:.0f} phút trước'
+          + ('  <-- nick cũ có thể còn đang train, tắt phiên đó trước' if age < 15 else ''))
+for kind, root in PC.KIND_DIR.items():
+    n = sum(PC._done(kind, SYM / root / v / f'fold{k}' / f'seed{s}', LOCK['common']['epochs']) for v, k, s in PC.jobs())
+    print(f'{root}: {n}/18 run xong')
+```
+
+Sau đó chạy cell G2 như bình thường. Cuối phiên (hoặc trước khi đóng tab) chạy `drive.flush_and_unmount()` để chắc mọi file đã lên Drive.
 
 ## Phụ lục
 
