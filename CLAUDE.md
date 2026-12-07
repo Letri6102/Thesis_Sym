@@ -1,3 +1,7 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
 # Thesis_Sym — quy tắc làm việc
 
 Luận văn: nhận diện AU trên DISFA. Tầng 1 là detector contrastive, Tầng 2 là luật rút từ dữ liệu cộng giải mã MAP chính xác.
@@ -25,6 +29,7 @@ Mỗi backbone phải so với số của chính backbone đó.
 ## 2. Luồng làm việc
 
 1. Sửa code ở local, chạy `pytest` nếu sửa Tầng 1. Từ `Contrastive_V1/`: `.venv-tests/Scripts/python -m pytest tests ../Contrastive_V2/tests` (V2 có 29 test, gồm train thật trên CPU).
+   - Một file / một test: `.venv-tests/Scripts/python -m pytest tests/test_stage2.py -q`, hoặc `... tests/test_stage2.py::test_verdict_rule`. Bash trên Windows cần `PYTHONUTF8=1` vì docstring và output tiếng Việt.
 2. `git commit` rồi `git push origin main`.
 3. Trên Colab, chạy cell **Setup** (mục 5). Cell này clone repo, hoặc `fetch` + `reset --hard` về `origin/main`.
 4. Chạy các cell train/evaluate/Tầng 2. Mọi đầu ra ghi vào `MyDrive/Sym/...`.
@@ -95,6 +100,14 @@ notebooks/                   Train_Colab.ipynb (Setup + I nhận + G2 train + M 
 pc/                          runner chung cho máy 5090 và Colab: setup_env.py, train_18_run.py (prepare/from-folder/check/smoke/train/refit/status/progress/send/receive), train_v2_run.py (V2: manifest/check/smoke/train/progress/send/receive), make_bundle.py + windows/*.bat (train_data_co_san.bat = nhận + train + refit; ban_giao.bat = bàn giao cho Colab; theo_doi.bat = % và giờ xong dự kiến; train_v2.bat, ban_giao_v2.bat, theo_doi_v2.bat cho V2), README.md
 CONTEXT.md                   baseline SymGraphAU (paper), số cần vượt, đối chiếu pipeline, hướng cải tiến
 ```
+
+**Luồng dữ liệu giữa các module** (phải đọc nhiều file mới thấy):
+
+- `experiment_data.py`: nguồn duy nhất cho manifest chia subject (fit / inner val / test), `AU_NAMES`, `MATRIX_PATH` (`matrixMAE/M_AE_DISFA.npy`) và loader. Mọi tầng sau đều đọc manifest qua đây, không tự chia lại.
+- `train_contrastive.py` (Tầng 1): `VARIANTS` cố định trọng số 3 loss contrastive (`global`/`node`/`cross`, ở `model/contrastive.py`) trên model `model/SymStage1.py::MEFARGStage1`; loss phân loại ở `utils.py`. Mỗi run ghi `config` (hash nguồn qua `source_files()`, phiên bản thư viện), `history.json`, checkpoint. Đổi `VARIANTS` cũng là đổi hash.
+- `stage2_decoder/` (Tầng 2, chỉ numpy): `build_rules.py` rút luật AU–AU từ nhãn **fit** (bootstrap theo subject) → `decode.py` giải mã MAP cho một run Tầng 1 → `run_all.py` chạy cho mọi run → `summarize.py`/`val_overview.py`/`contrast_ci.py`. Mọi lần đọc test đi qua `open_test.py` (cell T), kể cả `refit/test_eval.py`.
+- `refit/` dùng lại `train_contrastive` đã khoá với manifest gộp fit + val; `decode_fixed.py` áp λ/ngưỡng/bảng luật của run (a) cho refit.
+- `pc/train_18_run.py` / `pc/train_v2_run.py`: runner chung Colab + 5090, bọc các script trên và tự kiểm khoá trước khi train. `Contrastive_V2/` import V1 (`v2_common.py`), `train_v2.py` tự `chdir` về `Contrastive_V1`.
 
 `Contrastive_V1/COLAB_PRO.md` và `Contrastive_V1/notebooks/Colab_Contrastive_V1.ipynb` đã **lỗi thời**: hai file này giả định code nằm ở `MyDrive/SymAU` trên Drive. Dùng mục 5 thay thế.
 
