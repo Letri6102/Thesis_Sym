@@ -1109,10 +1109,87 @@ while True:
 
 ## S. Train tiếp từ nick Google phụ (7/12) — CPU được, chạy sau Setup
 
-Nick chính share thư mục `MyDrive/Sym` cho nick phụ (quyền **Người chỉnh sửa**). Ở nick phụ: Drive → Được chia sẻ với tôi → chuột phải `Sym` → Sắp xếp → **Thêm lối tắt** → `Drive của tôi/Code`. Colab chỉ thấy thư mục share qua lối tắt; Setup tự nhận `MyDrive/Sym` hoặc `MyDrive/Code/Sym`. Secret `GH_TOKEN` gắn theo nick: thêm lại ở nick phụ (cùng token được). Kết quả ghi thẳng vào thư mục gốc trên Drive nick chính, không cần đồng bộ riêng; runner, khoá và resume không phụ thuộc đường dẫn hay nick.
+Nick chính share thư mục `MyDrive/Sym` cho nick phụ (quyền **Người chỉnh sửa**). Ở nick phụ: Drive → Được chia sẻ với tôi → chuột phải `Sym` → Sắp xếp → **Thêm lối tắt** → `Drive của tôi/Code`. Colab chỉ thấy thư mục share qua lối tắt. Secret `GH_TOKEN` gắn theo nick: thêm lại ở nick phụ (cùng token được).
 
-- Tắt hẳn phiên Colab ở nick chính trước (Runtime → Ngắt kết nối và xoá runtime). Cell G2 tự chặn nếu log mới ghi dưới 15 phút.
-- File nick phụ tạo ra thuộc nick phụ và **tính vào dung lượng nick phụ**, dù nằm trong thư mục của nick chính. Không xoá nick phụ hay file đó trước khi chép hoặc chuyển quyền sở hữu sang nick chính.
+**KHÔNG train thẳng vào thư mục share (sự cố 7/12).** Nick phụ tạo `runs_aug1/baseline/fold3/seed2` qua lối tắt: file lên Drive đủ (Drive API thấy `seed2` là con của `fold3`), nhưng ổ Drive trên Colab của nick phụ mất dấu thư mục đó sau vài phút (API trả `parents = []` cho mọi thứ nick phụ tạo trong thư mục con của nick chính, trừ con trực tiếp của `Sym`), nên lần ghi `best.pt` cuối epoch 1 báo `Parent directory … does not exist`. Quyền (`canAddChildren`) và dung lượng đều ổn; thư mục thử tạo thẳng dưới `Sym` thì không mất.
+
+Cách làm: nick phụ dùng `MyDrive/Sym` **của chính nó** làm bản chính cho phần còn lại, nhận run như máy 5090 (cell M ở nick chính → cell N2 → cell I). Setup tìm `MyDrive/Sym` trước `MyDrive/Code/Sym`, nên sau cell N2 mọi notebook ở nick phụ tự dùng thư mục riêng.
+
+1. Nick chính chạy cell M (bàn giao): run dở được đánh dấu `HANDED_OFF`, zip vào `Sym/handoff/`. Từ đó **không chạy G2 ở nick chính** nữa.
+2. Nick phụ: Setup → cell N2 (chép phía máy chủ Drive: ảnh tar, list, `splits_v2`, trọng số ImageNet, zip bàn giao; dọn thư mục run bị mất dấu sang `failed_runs/`) → chạy lại Setup → cell S → cell I → cell S (phải đủ số run như nick chính) → cell G2 (`RECLAIM = False`).
+3. Khi xong (hoặc muốn trả về nick chính): gửi run đủ trọng số từ thư mục riêng của nick phụ về `upload/` của nick chính rồi chạy cell I ở nick chính. Cell cho bước này sẽ thêm khi tới lúc.
+
+```python
+# ==== Cell N2: lập MyDrive/Sym RIÊNG của nick phụ từ thư mục share (chép phía máy chủ Drive), dọn run mất dấu ====
+import os, time
+from google.colab import auth
+from googleapiclient.discovery import build
+auth.authenticate_user()
+api = build('drive', 'v3', cache_discovery=False)
+SHARED, OWN = Path('/content/drive/MyDrive/Code/Sym'), Path('/content/drive/MyDrive/Sym')
+FOLDER = 'application/vnd.google-apps.folder'
+
+def fid(p):
+    return os.getxattr(str(p), 'user.drive.id').decode()
+
+def children(parent):
+    out, tok = [], None
+    while True:
+        r = api.files().list(q=f"'{parent}' in parents and trashed = false", pageSize=1000, pageToken=tok,
+                             fields='nextPageToken, files(id,name,mimeType,size)').execute(num_retries=3)
+        out += r['files']
+        tok = r.get('nextPageToken')
+        if not tok:
+            return out
+
+def folder(parent, name):
+    hit = [f for f in children(parent) if f['name'] == name and f['mimeType'] == FOLDER]
+    return hit[0]['id'] if hit else api.files().create(
+        body=dict(name=name, mimeType=FOLDER, parents=[parent]), fields='id').execute(num_retries=3)['id']
+
+def copy_tree(src, dst, only=lambda f: True):
+    have = {f['name']: f for f in children(dst)}
+    for f in children(src):
+        if not only(f):
+            continue
+        if f['mimeType'] == FOLDER:
+            copy_tree(f['id'], folder(dst, f['name']))
+        elif f['name'] not in have or have[f['name']].get('size') != f.get('size'):
+            api.files().copy(fileId=f['id'], body=dict(name=f['name'], parents=[dst]), fields='id').execute(num_retries=3)
+            print('  chép', f['name'], flush=True)
+
+# 1) Thư mục run nick phụ tạo trong thư mục share rồi mất dấu: cất sang failed_runs như runner vẫn làm
+fold3, failed = fid(SHARED / 'runs_aug1' / 'baseline' / 'fold3'), folder(fid(SHARED), 'failed_runs')
+for i, f in enumerate(f for f in children(fold3) if f['name'] == 'seed2'):
+    names = {c['name'] for c in children(f['id'])}
+    if names & {'history.json', 'last.pt', 'best.pt'}:
+        print('seed2', f['id'], 'đã có', sorted(names & {'history.json', 'last.pt', 'best.pt'}), '→ KHÔNG chuyển, gửi Claude')
+        continue
+    new = f"aug1_baseline_fold3_seed2_{time.strftime('%Y%m%d_%H%M%S')}_{i}_mat_dau_nick_phu"
+    api.files().update(fileId=f['id'], addParents=failed, removeParents=fold3, body=dict(name=new),
+                       fields='id').execute(num_retries=3)
+    print('Đã cất thư mục run mất dấu →', 'failed_runs/' + new)
+
+# 2) Chép sang MyDrive/Sym của nick phụ; splits_v2 chép CUỐI để Setup chỉ nhận thư mục riêng khi đã đủ
+own = folder('root', 'Sym')
+print('Chép DISFA_img (27 tar), DISFA/list, trọng số ImageNet, zip bàn giao...', flush=True)
+copy_tree(fid(SHARED / 'DISFA_img'), folder(own, 'DISFA_img'))
+copy_tree(fid(SHARED / 'DISFA' / 'list'), folder(folder(own, 'DISFA'), 'list'))
+copy_tree(fid(SHARED / 'Contrastive_V1' / 'checkpoints'), folder(folder(own, 'Contrastive_V1'), 'checkpoints'),
+          only=lambda f: f['name'] == 'resnet50-19c8e357.pth')
+copy_tree(fid(SHARED / 'handoff'), folder(own, 'upload'), only=lambda f: f['mimeType'] != FOLDER and f['name'].endswith('.zip'))
+copy_tree(fid(SHARED / 'splits_v2'), folder(own, 'splits_v2'))
+
+need = [OWN / 'DISFA_img' / 'DONE.json', OWN / 'DISFA' / 'list', OWN / 'splits_v2' / 'fold3.json',
+        OWN / 'Contrastive_V1' / 'checkpoints' / 'resnet50-19c8e357.pth']
+for _ in range(60):                               # ổ Drive trên Colab cần một lúc mới thấy file vừa tạo bằng API
+    if all(p.exists() for p in need):
+        break
+    time.sleep(10)
+print('Thấy đủ trên ổ Colab:', all(p.exists() for p in need), '| tar:', len(list((OWN / 'DISFA_img').glob('*.tar'))),
+      '| zip chờ nhận:', sorted(p.name for p in (OWN / 'upload').glob('*.zip')))
+print('Tiếp theo: chạy lại Setup (SYM phải là /content/drive/MyDrive/Sym), cell S, cell I, cell S, rồi G2.')
+```
 
 ```python
 # ==== Cell S: kiểm thư mục Sym trước khi train ở nick khác ====
@@ -1133,7 +1210,7 @@ for kind, root in PC.KIND_DIR.items():
     print(f'{root}: {n}/18 run xong')
 ```
 
-Sau đó chạy cell G2 như bình thường. Cuối phiên (hoặc trước khi đóng tab) chạy `drive.flush_and_unmount()` để chắc mọi file đã lên Drive.
+Sau đó chạy cell G2 như bình thường (ở nick phụ: chỉ khi `SYM = /content/drive/MyDrive/Sym`, tức thư mục riêng). Cuối phiên (hoặc trước khi đóng tab) chạy `drive.flush_and_unmount()` để chắc mọi file đã lên Drive.
 
 ## Phụ lục
 
