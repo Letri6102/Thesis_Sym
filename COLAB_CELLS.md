@@ -1033,6 +1033,80 @@ drive.flush_and_unmount()
 
 ---
 
+## P. Xem tiến độ train — CPU, notebook riêng, chạy song song với G2
+
+Có sẵn dạng notebook: [notebooks/Tien_do.ipynb](notebooks/Tien_do.ipynb). Chỉ đọc Drive, không đụng test, không cần Setup. In thanh % và giờ xong dự kiến (`train_18_run.progress`) cùng bảng từng run. Số đọc qua Drive có thể trễ vài phút so với phiên đang train, nên "không thấy run nào ghi log" ngay sau khi G2 vừa chạy chưa chắc là train đã dừng.
+
+```python
+# ==== Cell P: xem tiến độ train (chỉ đọc). Mở ở notebook RIÊNG, runtime CPU là đủ: chạy song song với cell G2 được ====
+import os, sys, json, time, base64, importlib, subprocess
+from pathlib import Path
+from google.colab import drive, userdata
+from IPython.display import clear_output
+
+WATCH_MIN = 0                    # 0: in một lần; ví dụ 5: tự làm mới mỗi 5 phút (dừng bằng nút Stop)
+
+if not os.path.isdir('/content/drive/MyDrive'):
+    drive.mount('/content/drive')
+SYM      = next((p for p in (Path('/content/drive/MyDrive/Sym'), Path('/content/drive/MyDrive/Code/Sym'))  # nick chính / nick phụ (lối tắt tới thư mục share)
+           if (p / 'splits_v2').is_dir()), None)
+assert SYM, 'Không thấy Sym: ở nick phụ, thêm lối tắt của thư mục Sym được share vào MyDrive/Code/Sym'
+REPO = Path('/content/Thesis_Sym')
+tok  = userdata.get('GH_TOKEN')
+auth = 'http.extraHeader=Authorization: Basic ' + base64.b64encode(f'x-access-token:{tok}'.encode()).decode()
+def git(*args, cwd=None):        # không dùng check=True: CalledProcessError in cả header chứa token
+    r = subprocess.run(['git', '-c', auth, *args], cwd=cwd, capture_output=True, text=True,
+                       env={**os.environ, 'GIT_TERMINAL_PROMPT': '0'})
+    if r.returncode:
+        raise RuntimeError(f'git {args[0]} lỗi (exit {r.returncode}): {r.stderr.strip()}')
+try:
+    if (REPO / '.git').exists():
+        git('fetch', '-q', '--depth', '1', 'origin', '+refs/heads/main:refs/remotes/origin/main', cwd=REPO)
+        git('reset', '-q', '--hard', 'origin/main', cwd=REPO)
+    else:
+        git('clone', '-q', '--depth', '1', '-b', 'main', 'https://github.com/Letri6102/Thesis_Sym.git', str(REPO))
+finally:
+    del tok, auth
+os.chdir(REPO / 'Contrastive_V1')
+sys.path.insert(0, str(REPO / 'pc'))
+import train_18_run as PC
+PC = importlib.reload(PC)
+
+def show():
+    E = PC.LOCK['common']['epochs']
+    print('SYM =', SYM)
+    print(PC.progress_text(PC.progress(SYM)))
+    print(f'\n{"run":<22}{"(a)":>8}{"refit":>8}  máy train gần nhất · ghi chú')
+    for v, k, s in PC.jobs():
+        a, r = (SYM / root / v / f'fold{k}' / f'seed{s}' for root in ('runs_aug1', 'runs_refit1'))
+        na, nr = len(PC._hist(a)), len(PC._hist(r))
+        sa = 'xong' if PC._done('aug1', a, E) else (f'{na}/{E}' if a.exists() else '-')
+        sr = 'xong' if PC._done('refit1', r, E) else (f'{nr} ep' if r.exists() else '-')
+        notes = []
+        for rd in (a, r):
+            try:
+                rec = json.loads((rd / PC.MACHINES_FILE).read_text(encoding='utf-8'))
+                notes.append(f"{rec[-1]['gpu']} ep{rec[-1]['epochs'][0]}-{rec[-1]['epochs'][1]} ({rec[-1]['at']})")
+                break
+            except (OSError, ValueError, LookupError, TypeError):
+                pass
+        for prefix, rd in (('', a), ('refit1_', r)):
+            if (rd / PC.HANDED_FILE).exists():
+                notes.append(f'{prefix or "(a) "}ĐÃ BÀN GIAO')
+            age = PC.log_age(SYM, f'{prefix}{v}_fold{k}_seed{s}')
+            if age is not None and age < PC.LIVE_MIN:
+                notes.append(f'{prefix or "(a) "}log ghi {age:.0f} phút trước → ĐANG TRAIN')
+        print(f'{v}/fold{k}/seed{s}'.ljust(22) + f'{sa:>8}{sr:>8}  ' + ' · '.join(notes))
+    print('\nSố đọc qua Drive có thể trễ vài phút so với phiên đang train.')
+
+while True:
+    clear_output(wait=True)
+    show()
+    if not WATCH_MIN:
+        break
+    time.sleep(WATCH_MIN * 60)
+```
+
 ## S. Train tiếp từ nick Google phụ (7/12) — CPU được, chạy sau Setup
 
 Nick chính share thư mục `MyDrive/Sym` cho nick phụ (quyền **Người chỉnh sửa**). Ở nick phụ: Drive → Được chia sẻ với tôi → chuột phải `Sym` → Sắp xếp → **Thêm lối tắt** → `Drive của tôi/Code`. Colab chỉ thấy thư mục share qua lối tắt; Setup tự nhận `MyDrive/Sym` hoặc `MyDrive/Code/Sym`. Secret `GH_TOKEN` gắn theo nick: thêm lại ở nick phụ (cùng token được). Kết quả ghi thẳng vào thư mục gốc trên Drive nick chính, không cần đồng bộ riêng; runner, khoá và resume không phụ thuộc đường dẫn hay nick.

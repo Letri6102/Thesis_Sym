@@ -877,3 +877,11 @@ def test_colab_notebook_matches_cells():
     md = (REPO / "COLAB_CELLS.md").read_text(encoding="utf-8")
     assert "IMAGES   = True" in code[0] and [c.split(":")[0] for c in code[1:]] == ["# ==== Cell I", "# ==== Cell G2", "# ==== Cell M"]
     assert all(c in md for c in code[1:])
+
+
+def test_progress_notebook_matches_cell_p():
+    nb = json.loads((REPO / "notebooks" / "Tien_do.ipynb").read_text(encoding="utf-8"))
+    code = ["".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code"]
+    assert len(code) == 1 and code[0].startswith("# ==== Cell P")
+    assert code[0] in (REPO / "COLAB_CELLS.md").read_text(encoding="utf-8")
+    assert "check=True" not in code[0].split("def show")[0].replace("không dùng check=True", "")
