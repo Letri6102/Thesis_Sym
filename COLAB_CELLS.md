@@ -666,6 +666,7 @@ Chủ dự án đổi 26/11: Colab và máy 5090 **train xen kẽ**, bàn giao c
 # ==== Cell G2: train bộ 18 run trên Colab bằng đúng runner của máy 5090 (26/11). Drive là bản chính. KHÔNG đụng test ====
 if not os.path.isdir('/content/drive/MyDrive'):            # cell I/M tháo Drive ở cuối: mount lại
     drive.mount('/content/drive')
+assert SYM != Path('/content/drive/MyDrive/Code/Sym'), 'Nick phụ không được ghi vào thư mục share (Colab mất dấu thư mục mới): chạy cell N2 rồi Setup lại'
 assert str(DATA).startswith('/content/'), 'Ảnh chưa nằm trong /content: chạy Setup với IMAGES = True'
 shutil.copytree(SPLITS, DATA / 'splits_v2', dirs_exist_ok=True)       # runner đọc manifest ở <DATA>/splits_v2 (có kiểm hash khoá)
 SEEDS, FOLDS = [0, 1, 2], [1, 2, 3]
@@ -734,6 +735,7 @@ Có sẵn dạng notebook kèm Setup: [notebooks/Nhap_run_PC.ipynb](notebooks/Nh
 
 ```python
 # ==== Cell I: nhận run từ máy 5090 (MyDrive/Sym/upload/*.zip): run xong và run dở — kiểm khoá, dòng lịch sử, cặp ====
+assert SYM != Path('/content/drive/MyDrive/Code/Sym'), 'Nick phụ không được ghi vào thư mục share (Colab mất dấu thư mục mới): chạy cell N2 rồi Setup lại'
 sys.path.insert(0, str(REPO / 'pc'))
 from stage2_decoder.contrast_ci import LOCK
 import train_18_run as PC
@@ -1193,6 +1195,8 @@ print('Tiếp theo: chạy lại Setup (SYM phải là /content/drive/MyDrive/Sy
 
 ```python
 # ==== Cell S: kiểm thư mục Sym trước khi train ở nick khác ====
+if not os.path.isdir('/content/drive/MyDrive'):            # cell I/M tháo Drive ở cuối: mount lại
+    drive.mount('/content/drive')
 sys.path.insert(0, str(REPO / 'pc'))
 from stage2_decoder.contrast_ci import LOCK
 import train_18_run as PC

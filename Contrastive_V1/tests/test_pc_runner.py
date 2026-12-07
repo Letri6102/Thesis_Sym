@@ -885,3 +885,15 @@ def test_progress_notebook_matches_cell_p():
     assert len(code) == 1 and code[0].startswith("# ==== Cell P")
     assert code[0] in (REPO / "COLAB_CELLS.md").read_text(encoding="utf-8")
     assert "check=True" not in code[0].split("def show")[0].replace("không dùng check=True", "")
+
+
+def test_second_account_notebook_matches_cells():
+    nb = json.loads((REPO / "notebooks" / "Train_Colab_nick_phu.ipynb").read_text(encoding="utf-8"))
+    code = ["".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code"]
+    main = json.loads((REPO / "notebooks" / "Train_Colab.ipynb").read_text(encoding="utf-8"))
+    md = (REPO / "COLAB_CELLS.md").read_text(encoding="utf-8")
+    assert code[0] == "".join(next(c for c in main["cells"] if c["cell_type"] == "code")["source"]).rstrip("\n")
+    assert [c.split(":")[0] for c in code[1:]] == ["# ==== Cell N2", "# ==== Cell S", "# ==== Cell I", "# ==== Cell G2"]
+    assert all(c in md for c in code[1:])
+    guard = "assert SYM != Path('/content/drive/MyDrive/Code/Sym')"
+    assert guard in code[3] and guard in code[4]                 # không bao giờ nhận/train vào thư mục share
